@@ -12,12 +12,12 @@ This guide lets any teammate set up their local machine, exact Unity version (`6
      **https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/invitations**
    - Click **Accept invitation** so you have `push` (write) access to feature branches.
 2. **Pick Your Member Role & Personal Feature Branch:**
-   - Review [PROJECT_EXECUTION_PLAN.md](./PROJECT_EXECUTION_PLAN.md) and confirm which role (`1`–`5`) you own:
-     - **Member 1** (`feat/m1-simulation`): Plant Physiology Engine, ODE/RK4 Solver & Multi-Species FSM
-     - **Member 2** (`feat/m2-geometry`): Procedural FSPM Geometry, Dynamic Mesh Optimization & URP Foliage Shader
-     - **Member 3** (`feat/m3-environment`): Interactive Care Mechanics, 3D Raycasting, Particle Feedback & Camera Controller
-     - **Member 4** (`feat/m4-evaluation`): Dynamic Environment, Day/Night URP Lighting, Soil Wetness & 3D Spatial Audio
-     - **Member 5** (`feat/m5-ui-integration`): Controlled Baselines, Split-Viewport Mode, Automated Benchmarks, Runtime HUD & Scene Builder
+   - Review [PROJECT_EXECUTION_PLAN.md](./PROJECT_EXECUTION_PLAN.md) and confirm which role (`1`–`5`) you own (all 5 members work directly in Unity 6.7 LTS + C#):
+     - **Member 1** (`feat/m1-simulation`): `Unity_Project/Assets/Scripts/Simulation/` & `Unity_Project/Assets/Config/` — Plant Physiology Engine, ODE/RK4 Solver & Multi-Species FSM
+     - **Member 2** (`feat/m2-geometry`): `Unity_Project/Assets/Scripts/Geometry/` & `Unity_Project/Assets/Shaders/` — Procedural FSPM Geometry, Dynamic Mesh Optimization & URP Foliage Shader
+     - **Member 3** (`feat/m3-interaction`): `Unity_Project/Assets/Scripts/Interaction/` & `Unity_Project/Assets/Prefabs/Interaction/` — Interactive Care Mechanics, 3D Raycasting, Particle Feedback & Camera Controller
+     - **Member 4** (`feat/m4-environment`): `Unity_Project/Assets/Scripts/Environment/` & `Unity_Project/Assets/Prefabs/Environment/` — Dynamic Environment, Day/Night URP Lighting, Soil Wetness & 3D Spatial Audio
+     - **Member 5** (`feat/m5-eval-ui`): `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, & `Results/generate_plots.py` — Controlled Baselines, Split-Viewport Mode, Automated Benchmarks, Runtime HUD & Scene Builder
 3. **Copy & Paste the Prompt in Section B:**
    - Open your preferred AI coding agent (**Claude Code, Codex CLI, Antigravity, Cursor, Windsurf, or Copilot Agent**).
    - Copy the **entire fenced prompt block** in Section B below in one click, paste it directly into a new agent conversation, and follow any quick interactive prompts (such as your Member number or clicking **Accept** in Unity MCP).
@@ -76,12 +76,12 @@ STEP 3 — CLONE THE PUBLIC REPO & CONFIGURE MY PERSONAL FEATURE BRANCH
 1. Clone the verified team repository into a clean local folder (prefer a short path with no spaces to avoid Windows MAX_PATH issues, e.g. `%USERPROFILE%\Projects\ECE5702-VirtualPlantCaretaker` on Windows or `$HOME/Projects/ECE5702-VirtualPlantCaretaker` on macOS/Linux):
    `git clone https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker.git`
 2. Enter the cloned directory, verify the active branch is `main` (`git branch`), and verify `git pull origin main` succeeds cleanly.
-3. Ask me which Member role (`1` through `5`) I am taking:
-   - Member 1 -> `feat/m1-simulation` (owns `Unity_Project/Assets/Scripts/Simulation/` & `Assets/Config/`)
-   - Member 2 -> `feat/m2-geometry` (owns `Unity_Project/Assets/Scripts/Geometry/` & `Assets/Shaders/`)
-   - Member 3 -> `feat/m3-environment` (owns `Unity_Project/Assets/Scripts/Environment/GardenInteractionController.cs` & `Assets/Scripts/Interaction/`)
-   - Member 4 -> `feat/m4-evaluation` (owns `Unity_Project/Assets/Scripts/Environment/DayNightCycle.cs`, `GardenAudioManager.cs` & `Assets/Prefabs/Environment/`)
-   - Member 5 -> `feat/m5-ui-integration` (owns `Unity_Project/Assets/Scripts/Evaluation/`, `Assets/Scripts/UI/`, & `Assets/Scripts/Editor/`)
+3. Ask me which Member role (`1` through `5`) I am taking (all 5 members work directly in Unity 6.7 LTS + C#):
+   - Member 1 -> `feat/m1-simulation` (owns `Unity_Project/Assets/Scripts/Simulation/` & `Unity_Project/Assets/Config/`)
+   - Member 2 -> `feat/m2-geometry` (owns `Unity_Project/Assets/Scripts/Geometry/` & `Unity_Project/Assets/Shaders/`)
+   - Member 3 -> `feat/m3-interaction` (owns `Unity_Project/Assets/Scripts/Interaction/` & `Unity_Project/Assets/Prefabs/Interaction/`)
+   - Member 4 -> `feat/m4-environment` (owns `Unity_Project/Assets/Scripts/Environment/` & `Unity_Project/Assets/Prefabs/Environment/`)
+   - Member 5 -> `feat/m5-eval-ui` (owns `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, & `Results/generate_plots.py`)
 4. Once I answer, create and switch to my personal feature branch (`git checkout -b <my-branch>`) so I NEVER push unreviewed work directly to `main`.
 
 ======================================================================

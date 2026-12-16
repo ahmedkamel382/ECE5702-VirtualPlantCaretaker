@@ -1,8 +1,8 @@
 # Member 4 Technical Implementation Report — [Full Name] ([Student ID])
 
 - **Subsystem:** Dynamic Environment, Day/Night URP Lighting, Soil Wetness & 3D Spatial Audio
-- **Git Branch:** `feat/m4-evaluation` *(or `feat/m4-environment`)*
-- **Owned Paths:** `Unity_Project/Assets/Scripts/Environment/DayNightCycle.cs`, `Unity_Project/Assets/Scripts/Environment/GardenAudioManager.cs`, `Unity_Project/Assets/Prefabs/Environment/`
+- **Git Branch:** `feat/m4-environment`
+- **Owned Paths:** `Unity_Project/Assets/Scripts/Environment/`, `Unity_Project/Assets/Prefabs/Environment/`
 
 ---
 

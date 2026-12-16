@@ -54,12 +54,13 @@ VirtualPlantCaretaker/
     │   ├── Materials/                # URP Lit materials for plant, pot, soil & lamp
     │   ├── Scenes/                   # MainGarden.unity (auto-built via Editor tool)
     │   ├── Scripts/
-    │   │   ├── Simulation/           # PlantConfig, PlantSimulation (ODE + 6-state FSM)
-    │   │   ├── Geometry/             # ProceduralPlantMesh (dynamic 3D stem/leaves/bloom)
-    │   │   ├── Environment/          # DayNightCycle, GardenInteractionController, GardenAudioManager
-    │   │   ├── Evaluation/           # BaselinePlantModel, BenchmarkRunner (CSV/JSON export)
-    │   │   ├── UI/                   # GardenHUD (live telemetry, tools & benchmark button)
-    │   │   └── Editor/               # GardenSceneBuilder (one-click scene builder)
+    │   │   ├── Simulation/           # Member 1: PlantConfig, PlantSimulation (ODE + 6-state FSM)
+    │   │   ├── Geometry/             # Member 2: ProceduralPlantMesh (dynamic 3D stem/leaves/bloom)
+    │   │   ├── Interaction/          # Member 3: GardenInteractionController (raycast care, VFX, orbit)
+    │   │   ├── Environment/          # Member 4: DayNightCycle, GardenAudioManager (lighting & audio)
+    │   │   ├── Evaluation/           # Member 5: BaselinePlantModel, BenchmarkRunner (CSV/JSON export)
+    │   │   ├── UI/                   # Member 5: GardenHUD (live telemetry, tools & benchmark button)
+    │   │   └── Editor/               # Member 5: GardenSceneBuilder (one-click scene builder)
     │   └── Settings/                 # URP 17.7 renderer & pipeline assets
     ├── Packages/                     # manifest.json & packages-lock.json
     └── ProjectSettings/              # Force Text + Visible Meta Files + Input System
@@ -80,10 +81,12 @@ VirtualPlantCaretaker/
 
 ## Team Module Ownership & Feature Branches
 
-| Member | Branch | Primary Paths | Core Responsibilities |
+> **Pure-Unity 5-Member Workflow:** All 5 members code directly in **Unity 6.7 LTS + C#** on isolated folders and personal branches (see [docs/PROJECT_EXECUTION_PLAN.md](./docs/PROJECT_EXECUTION_PLAN.md)). No member is assigned solely to the paper or video—every member maintains `docs/MemberX_Report.md`, and final deliverables are assembled collectively.
+
+| Member | Branch | Owned Paths | Core Responsibilities |
 | --- | --- | --- | --- |
-| **Member 1** | `feat/m1-simulation` | `Unity_Project/Assets/Scripts/Simulation/` | Coupled ODE/RK4 physiology solver, 3 species `ScriptableObject` configs, hysteresis FSM |
-| **Member 2** | `feat/m2-geometry` | `Unity_Project/Assets/Scripts/Geometry/` | 100% procedural 3D plant mesh, phyllotaxis, turgor droop, chlorophyll tint, URP wind shader |
-| **Member 3** | `feat/m3-environment` | `Unity_Project/Assets/Scripts/Environment/GardenInteractionController.cs` | New Input System 3D raycast care tools, particle VFX, orbit camera, interaction telemetry |
-| **Member 4** | `feat/m4-evaluation` | `Unity_Project/Assets/Scripts/Environment/` | Day/Night URP lighting, Grow Lamp, soil wetness shader, 3D spatial/synthesized audio |
-| **Member 5** | `feat/m5-ui-integration` | `Unity_Project/Assets/Scripts/Evaluation/`, `UI/`, `Editor/` | `BaselinePlantModel`, split-viewport comparison, `BenchmarkRunner`, `GardenHUD`, `GardenSceneBuilder` |
+| **Member 1** | `feat/m1-simulation` | `Unity_Project/Assets/Scripts/Simulation/`, `Unity_Project/Assets/Config/` | Coupled ODE/RK4 physiology solver, 3 species `ScriptableObject` configs, hysteresis FSM, save/load |
+| **Member 2** | `feat/m2-geometry` | `Unity_Project/Assets/Scripts/Geometry/`, `Unity_Project/Assets/Shaders/` | 100% procedural 3D plant mesh, phyllotaxis, turgor droop, chlorophyll tint, URP foliage wind shader & LOD |
+| **Member 3** | `feat/m3-interaction` | `Unity_Project/Assets/Scripts/Interaction/`, `Unity_Project/Assets/Prefabs/Interaction/` | New Input System 3D raycast care tools, particle feedback VFX, damped orbit/focus camera, interaction telemetry |
+| **Member 4** | `feat/m4-environment` | `Unity_Project/Assets/Scripts/Environment/`, `Unity_Project/Assets/Prefabs/Environment/` | Day/Night URP lighting, Grow Lamp, soil wetness shader, 3D spatial/synthesized audio, CC0 greenhouse dressing |
+| **Member 5** | `feat/m5-eval-ui` | `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, `Results/generate_plots.py` | `BaselinePlantModel`, split-viewport comparison, `BenchmarkRunner`, `RuntimeProfiler`, `GardenHUD`, `GardenSceneBuilder`, IEEE plots |

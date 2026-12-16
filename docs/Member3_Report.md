@@ -1,8 +1,8 @@
 # Member 3 Technical Implementation Report — [Full Name] ([Student ID])
 
 - **Subsystem:** Interactive Care Mechanics, 3D Raycasting, Particle Feedback & Camera Controller
-- **Git Branch:** `feat/m3-environment` *(or `feat/m3-interaction`)*
-- **Owned Paths:** `Unity_Project/Assets/Scripts/Environment/GardenInteractionController.cs`, `Unity_Project/Assets/Scripts/Interaction/`, `Unity_Project/Assets/Prefabs/Interaction/`
+- **Git Branch:** `feat/m3-interaction`
+- **Owned Paths:** `Unity_Project/Assets/Scripts/Interaction/`, `Unity_Project/Assets/Prefabs/Interaction/`
 
 ---
 
@@ -11,7 +11,7 @@
 
 ## 2. Implemented Files & Equations/Logic
 - **Files Created / Modified:**
-  - `Unity_Project/Assets/Scripts/Environment/GardenInteractionController.cs`
+  - `Unity_Project/Assets/Scripts/Interaction/GardenInteractionController.cs`
   - `Unity_Project/Assets/Scripts/Interaction/CameraOrbitController.cs` *(planned / added)*
   - `Unity_Project/Assets/Scripts/Interaction/CareFeedbackVFX.cs` *(planned / added)*
 - **Interaction Algorithms & Course Theory Links (Lectures 3, 8):**

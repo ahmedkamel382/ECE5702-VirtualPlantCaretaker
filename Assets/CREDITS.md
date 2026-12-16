@@ -13,7 +13,7 @@ All core 3D plant geometry, procedural materials, synthesized audio cues, and ru
 | Procedural 3D Plant Mesh (stem, phyllotactic branches, articulated leaf blades, blooming flower crown) | `Unity_Project/Assets/Scripts/Geometry/ProceduralPlantMesh.cs` | Dynamically constructed `UnityEngine.Mesh` driven by growth $G(t)$, turgor/moisture $M(t)$, and health $H(t)$. | Original (Academic Submission) |
 | Procedural Garden Environment (ground, pedestal, terracotta pot, soil disc, grow-lamp rig) | `Unity_Project/Assets/Scripts/Editor/GardenSceneBuilder.cs` | Unity primitives configured with URP Lit materials. | Original |
 | Synthesized Audio Clips (ambient wind, water splash, fertilizer chime, prune snip, lamp click, FSM chimes) | `Unity_Project/Assets/Scripts/Environment/GardenAudioManager.cs` | Runtime 44.1 kHz PCM waveform synthesis via `AudioClip.Create`. | Original |
-| Care Feedback Particle Systems (water droplets, nutrient sparkles, prune flecks) | `Unity_Project/Assets/Scripts/Environment/GardenInteractionController.cs` | Procedural URP `ParticleSystem` bursts. | Original |
+| Care Feedback Particle Systems (water droplets, nutrient sparkles, prune flecks) | `Unity_Project/Assets/Scripts/Interaction/GardenInteractionController.cs` | Procedural URP `ParticleSystem` bursts. | Original |
 
 ---
 
