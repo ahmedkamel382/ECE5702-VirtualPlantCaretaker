@@ -1,0 +1,7 @@
+﻿scenario_name,model_type,duration_sim_s,total_steps,final_moisture,final_light,final_nutrients,final_health,final_growth,final_state,transition_count,transition_sequence,verification_passed,care_attempted,care_succeeded,interaction_success_rate,avg_step_time_ms,estimated_fps,mesh_vertices,mesh_triangles
+Optimal_Care_Proposed,Proposed,260.0,1040,0.6976,0.7200,0.6770,1.0000,1.2386,Blooming,3,"Seedling -> Vegetative -> Budding -> Blooming",PASS,9,9,1.0000,0.0627,10000.00,1002,1848
+Drought_Neglect_Proposed,Proposed,240.0,960,0.0000,0.8600,0.3373,0.0000,0.5412,Dormant,3,"Seedling -> Vegetative -> Wilting -> Dormant",PASS,0,0,1.0000,0.0346,10000.00,582,1072
+Overwatering_Stress_Proposed,Proposed,180.0,720,0.9859,0.6500,0.2556,0.0000,0.1678,Dormant,2,"Seedling -> Wilting -> Dormant",PASS,22,22,1.0000,0.0191,10000.00,210,384
+Low_Light_Stress_Proposed,Proposed,220.0,880,0.6968,0.0400,0.5011,0.0000,0.0834,Dormant,2,"Seedling -> Wilting -> Dormant",PASS,2,2,1.0000,0.0158,10000.00,195,352
+Baseline_Comparison_Optimal,Baseline,260.0,1040,0.6320,0.7200,0.4320,1.0000,1.1267,Blooming,3,"Seedling -> Vegetative -> Budding -> Blooming",PASS,4,4,1.0000,0.0493,10000.00,987,1816
+Baseline_Comparison_Overwater,Baseline,180.0,720,0.9895,0.6500,0.2960,1.0000,0.9376,Blooming,3,"Seedling -> Vegetative -> Budding -> Blooming",PASS,22,22,1.0000,0.0465,10000.00,897,1648

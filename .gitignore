@@ -1,0 +1,87 @@
+# ==============================================================================
+# Virtual Plant Caretaker — Unity 6.7 LTS Team .gitignore
+# ==============================================================================
+# Tracks: Unity_Project/Assets/, Unity_Project/Packages/,
+#         Unity_Project/ProjectSettings/, and all *.meta files.
+# Ignores: Generated Unity caches, IDE files, logs, and build artifacts.
+# ==============================================================================
+
+# Unity generated directories (project-scoped & general)
+Unity_Project/Library/
+Unity_Project/Temp/
+Unity_Project/Obj/
+Unity_Project/Logs/
+Unity_Project/UserSettings/
+Unity_Project/MemoryCaptures/
+Unity_Project/Recordings/
+Unity_Project/Build/
+Unity_Project/Builds/
+Unity_Project/ExportedObj/
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Never ignore Asset meta files or Assets/Packages/ProjectSettings
+!Unity_Project/Assets/**
+!Unity_Project/Packages/**
+!Unity_Project/ProjectSettings/**
+!*.meta
+
+# Asset Store, JetBrains, & locally unpacked Unity AI Assistant cache (resolved via manifest.json)
+Unity_Project/Assets/AssetStoreTools*
+Unity_Project/Assets/Plugins/Editor/JetBrains*
+Unity_Project/Packages/com.unity.ai.assistant/
+
+# Visual Studio / Rider / VS Code cache & generated solution files
+.vs/
+.idea/
+.gradle/
+.consulo/
+*.csproj
+*.unityproj
+*.sln
+*.slnx
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+
+# Unity3D generated meta / crash / build artifacts
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+sysinfo.txt
+*.apk
+*.aab
+*.unitypackage
+*.app
+crashlytics-build.properties
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+Desktop.ini
+
+# Keep submission Results/ outputs tracked, ignore temporary scratch files & logs
+*.log
+*.bak
+*.swp
+*~

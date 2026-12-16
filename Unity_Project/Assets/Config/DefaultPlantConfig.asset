@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9eaf2b4182914174f8e89336e2e82938, type: 3}
+  m_Name: DefaultPlantConfig
+  m_EditorClassIdentifier: Assembly-CSharp::VirtualPlantCaretaker.Simulation.PlantConfig
+  initialMoisture: 0.58
+  initialLight: 0.65
+  initialNutrients: 0.62
+  initialHealth: 0.85
+  initialGrowth: 0.08
+  baseGrowthRate: 0.0085
+  moistureEvaporationRate: 0.0042
+  nutrientConsumptionRate: 0.0024
+  overwaterNutrientLeachRate: 0.012
+  lightAdaptationRate: 1.5
+  healthRecoveryRate: 0.014
+  healthDecayRate: 0.02
+  droughtDecayMultiplier: 1.6
+  overwaterDecayMultiplier: 1.45
+  lowLightDecayMultiplier: 0.95
+  lowNutrientDecayMultiplier: 0.8
+  moistureOptimalMin: 0.35
+  moistureOptimalMax: 0.75
+  moistureCriticalLow: 0.18
+  moistureOverwaterThreshold: 0.86
+  lightOptimalMin: 0.35
+  lightOptimalMax: 0.95
+  lightCriticalLow: 0.16
+  nutrientOptimalMin: 0.3
+  nutrientOptimalMax: 0.85
+  nutrientCriticalLow: 0.14
+  vegetativeGrowthThreshold: 0.22
+  buddingGrowthThreshold: 0.55
+  bloomingGrowthThreshold: 0.85
+  maxGrowth: 1.25
+  wiltingHealthThreshold: 0.42
+  recoveryHealthThreshold: 0.5
+  dormantHealthThreshold: 0.16
+  waterMoistureDelta: 0.26
+  fertilizeNutrientDelta: 0.28
+  pruneHealthDelta: 0.12
+  pruneOverwaterRelief: 0.08
+  timeScalePresets:
+  - 1
+  - 10
+  - 60
