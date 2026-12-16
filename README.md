@@ -17,12 +17,12 @@ An interactive 3D Functional–Structural Plant Model (FSPM) and virtual plant c
 | GitHub Handle | Access | Status | Notes |
 | --- | --- | --- | --- |
 | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | Admin / Owner | Active | Repository lead & initial scaffold |
-| [`@amorycr`](https://github.com/AmoryCR) | Push (`write`) | Invited | Collaborator invitation sent |
+| [`@amorycr`](https://github.com/AmoryCR) | Push (`write`) | Active | Collaborator active on repository |
 | [`@Basselad`](https://github.com/Basselad) | Push (`write`) | Invited | Collaborator invitation sent |
 | *Teammate 4 (TBD)* | Push (`write`) | Pending | Will be added soon to complete the 5-student team |
 | *Teammate 5 (TBD)* | Push (`write`) | Pending | Will be added soon to complete the 5-student team |
 
-> **Note:** `amorycr` and `Basselad` are currently invited with `push` access, and **two additional teammates will be added soon** to complete the 5-student team.
+> **Note:** `AmoryCR` (`amorycr`) is active and `Basselad` is currently invited with `push` access (`2` collaborators added/invited alongside `ahmedkamel382`), and **two additional teammates will be added soon** to complete the 5-student team.
 
 ---
 

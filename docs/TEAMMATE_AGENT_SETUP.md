@@ -18,9 +18,14 @@ This guide lets any teammate set up their local machine, exact Unity version (`6
      - **Member 3** (`feat/m3-interaction`): `Unity_Project/Assets/Scripts/Interaction/` & `Unity_Project/Assets/Prefabs/Interaction/` — Interactive Care Mechanics, 3D Raycasting, Particle Feedback & Camera Controller
      - **Member 4** (`feat/m4-environment`): `Unity_Project/Assets/Scripts/Environment/` & `Unity_Project/Assets/Prefabs/Environment/` — Dynamic Environment, Day/Night URP Lighting, Soil Wetness & 3D Spatial Audio
      - **Member 5** (`feat/m5-eval-ui`): `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, & `Results/generate_plots.py` — Controlled Baselines, Split-Viewport Mode, Automated Benchmarks, Runtime HUD & Scene Builder
-3. **Copy & Paste the Prompt in Section B:**
+3. **Copy & Paste the Prompt in Section B (Includes C# IDE Choice):**
    - Open your preferred AI coding agent (**Claude Code, Codex CLI, Antigravity, Cursor, Windsurf, or Copilot Agent**).
-   - Copy the **entire fenced prompt block** in Section B below in one click, paste it directly into a new agent conversation, and follow any quick interactive prompts (such as your Member number or clicking **Accept** in Unity MCP).
+   - Copy the **entire fenced prompt block** in Section B below in one click and paste it into a new agent conversation.
+   - During setup, your agent will check whether **Visual Studio 2026 / 2022** (with the Unity workload), **VS Code** (with C# / C# Dev Kit), or **JetBrains Rider** is installed. If Visual Studio is not installed, it will inspect your system and **explicitly ask you to choose** between:
+     - **Alternative A:** Full **Visual Studio Community** (~10–25+ GB, best full IDE debugging/IntelliSense on strong hardware).
+     - **Alternative B:** Lightweight **VS Code + C# extension** (fast & lighter on lower-spec laptops, paired with Unity `6000.7.0f1` + your AI agent).
+     - **Alternative C:** **Agent-First / Unity Editor + CLI Workflow** (zero heavy IDE install if disk/RAM/bandwidth is tight; uses Unity `6000.7.0f1` + your AI coding agent + `-batchmode` compilation checks).
+   - Follow any quick interactive prompts (your IDE choice, Member number `1`–`5`, or clicking **Accept** in Unity MCP).
 
 ---
 
@@ -37,10 +42,23 @@ STEP 1 — SYSTEM & PREREQUISITE AUDIT
 1. Detect my OS (Windows, macOS, or Linux) and user home directory.
 2. Verify `git` is installed and check `git config --global user.name` and `git config --global user.email`. If either is missing, ask me for my name and GitHub email and configure them.
 3. Check whether GitHub CLI (`gh`) is installed and authenticated (`gh auth status`) or whether HTTPS/SSH Git credentials work with GitHub. If not authenticated, give me the exact one-line login command (`gh auth login --hostname github.com --git-protocol https --web`) or credential setup step.
-4. Check whether a C# IDE is installed:
-   - Windows: Visual Studio 2026 / 2022 (with Game development with Unity workload) or VS Code (with C# Dev Kit / C# extension).
-   - macOS / Linux: VS Code (with C# Dev Kit) or JetBrains Rider.
-   Report what is installed and recommend adding a C# IDE if none is detected.
+4. **Visual Studio & Alternative C# / Unity Setup Detection (Explicit Choice Required):**
+   - First check which C# IDEs are already installed on my machine (and briefly inspect available free disk space and RAM so you can give a hardware-aware recommendation):
+     * **Visual Studio 2026 / 2022** (check standard Visual Studio install paths or `vswhere.exe` on Windows, and check whether the **"Game development with Unity"** workload is present).
+     * **VS Code** (`code --version` and whether C# / C# Dev Kit extensions are installed).
+     * **JetBrains Rider** (standard install paths / `rider` on PATH).
+   - **If Visual Studio (with the Unity workload) IS already installed:** Report it clearly and confirm I am ready to use it (or let me know if I prefer VS Code / Rider instead).
+   - **If Visual Studio is NOT installed (or lacks the Unity workload):** Scan my machine for available alternatives (`winget`/`brew`, existing VS Code or Rider installs, free disk space, and RAM), then **STOP, explicitly notify me, present the three alternatives below with their trade-offs and a hardware-based recommendation, and ask me to choose which approach I want before proceeding** (NEVER silently install a heavy IDE or silently skip IDE setup without asking me):
+     * **Alternative A — Full Visual Studio Community (Windows):**
+       - Install command: `winget install --id Microsoft.VisualStudio.Community -e` (then enable the **"Game development with Unity"** workload in Visual Studio Installer).
+       - Trade-offs: ~10–25+ GB download and heavier RAM/disk footprint; best choice if I have strong hardware, plenty of free disk space, and fast internet and want full Unity debugger/IntelliSense support.
+     * **Alternative B — Lightweight Editor (VS Code + C# / C# Dev Kit):**
+       - Install command: `winget install --id Microsoft.VisualStudioCode -e` (Windows) or `brew install --cask visual-studio-code` (macOS), plus installing the **C# / C# Dev Kit** extension (`code --install-extension ms-dotnettools.csdevkit` or `ms-dotnettools.csharp`).
+       - Trade-offs: Much faster and lighter on lower-spec laptops, pairs smoothly with Unity `6000.7.0f1` + my AI coding agent, and provides syntax highlighting, navigation, and IntelliSense without a 20 GB install.
+     * **Alternative C — Agent-First / Unity Editor + CLI Workflow (No Heavy IDE):**
+       - Requires ZERO heavy IDE install — uses Unity `6000.7.0f1` directly + my AI coding agent (Claude Code, Codex CLI, Antigravity, Cursor, Windsurf, or Copilot) + Unity's `-batchmode` compilation verification.
+       - Trade-offs: Best when disk space, RAM, or internet bandwidth is tight so I can start coding immediately; clearly note that I will not have full standalone IDE refactoring/IntelliSense until I later install Visual Studio or VS Code.
+   - Wait for my explicit choice (A, B, or C) and execute/configure the approach I select before moving to Step 2.
 
 ======================================================================
 STEP 2 — VERIFY & INSTALL EXACT UNITY VERSION (6000.7.0f1 — UNITY 6.7 LTS)
