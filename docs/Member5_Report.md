@@ -1,4 +1,4 @@
-# Member 5 Technical Implementation Report — [Full Name] ([Student ID])
+# Member 5 Technical Implementation Report — Bassel Adel (GitHub: Basselad | ID: [Student ID])
 
 - **Subsystem:** Controlled Baselines, Split-Viewport Mode, Automated Benchmarks, Runtime HUD & Scene Auto-Builder
 - **Git Branch:** `feat/m5-eval-ui`

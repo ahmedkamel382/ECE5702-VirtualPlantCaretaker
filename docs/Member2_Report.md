@@ -1,4 +1,4 @@
-# Member 2 Technical Implementation Report — [Full Name] ([Student ID])
+# Member 2 Technical Implementation Report — Ahmed Khalid (GitHub: ahmedkamel382 | ID: [Student ID])
 
 - **Subsystem:** Procedural FSPM Geometry, Dynamic Mesh Optimization & URP Foliage Shader
 - **Git Branch:** `feat/m2-geometry`

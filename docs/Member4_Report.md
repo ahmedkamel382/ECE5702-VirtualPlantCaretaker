@@ -1,4 +1,4 @@
-# Member 4 Technical Implementation Report — [Full Name] ([Student ID])
+# Member 4 Technical Implementation Report — Hazem Taha (GitHub: hazemt05 | ID: [Student ID])
 
 - **Subsystem:** Dynamic Environment, Day/Night URP Lighting, Soil Wetness & 3D Spatial Audio
 - **Git Branch:** `feat/m4-environment`
