@@ -60,10 +60,59 @@ Each virtual plant tracks a continuous state vector $\mathbf{x}(t) = [M(t), L(t)
 | Role | Full Name | GitHub Handle | Feature Branch | Owned Unity Folders / Files |
 | :---: | :--- | :--- | :--- | :--- |
 | **Member 1** | **Roaa Ahmed** | [`@roaaahmed6677-bot`](https://github.com/roaaahmed6677-bot) | `feat/m1-simulation` | `Unity_Project/Assets/Scripts/Simulation/`, `Unity_Project/Assets/Config/` |
-| **Member 2** | **Ahmed Khalid** | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | `feat/m2-geometry` | `Unity_Project/Assets/Scripts/Geometry/`, `Unity_Project/Assets/Shaders/` |
-| **Member 3** | **Omar Abdel Nasser** | [`@amorycr`](https://github.com/AmoryCR) | `feat/m3-interaction` | `Unity_Project/Assets/Scripts/Interaction/`, `Unity_Project/Assets/Prefabs/Interaction/` |
+| **Member 2** | **Ahmed Khalid** (`ID: 231005397`) | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | `feat/m2-geometry` | `Unity_Project/Assets/Scripts/Geometry/`, `Unity_Project/Assets/Shaders/` |
+| **Member 3** | **Omar Abdel Nasser** (`ID: 221006892`) | [`@amorycr`](https://github.com/AmoryCR) | `feat/m3-interaction` | `Unity_Project/Assets/Scripts/Interaction/`, `Unity_Project/Assets/Prefabs/Interaction/` |
 | **Member 4** | **Hazem Taha** | [`@hazemt05`](https://github.com/hazemt05) | `feat/m4-environment` | `Unity_Project/Assets/Scripts/Environment/`, `Unity_Project/Assets/Prefabs/Environment/` |
 | **Member 5** | **Bassel Adel** | [`@Basselad`](https://github.com/Basselad) | `feat/m5-eval-ui` | `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, `Results/generate_plots.py` |
+
+### Live Progress & Branch Status *(Updated Dec 17, 2026 — Feature Branches Remain Separate / Not Yet Merged Into `main`)*
+
+> **Branch Isolation Notice:** `main`, `feat/m2-geometry`, and `feat/m3-interaction` are intentionally kept **100% separate** until review polish and checkpoint integration. M1, M4, and M5 should pull this latest `main` doc update before branching or finalizing PRs.
+
+| Role | Member (`GitHub` / ID) | Branch | Current Status | Highlights / Next Action |
+| :---: | :--- | :--- | :--- | :--- |
+| **Member 1** | **Roaa Ahmed** (`@roaaahmed6677-bot`) | `feat/m1-simulation` | **In Progress** | Pull latest `main` docs before branching/PR; pair 3 species configs with M2 archetypes & expose `DominantLightDir`. |
+| **Member 2** | **Ahmed Khalid** (`@ahmedkamel382` \| `231005397`) | `feat/m2-geometry` (`d234f3c`) | **Feature Complete & Verified on Branch** *(Pending Final Merge)* | 54/54 geometry PASS, URP 17.7 Forward+ shader (`_CLUSTER_LIGHT_LOOP`), `Cull Back`, 3 species silhouettes, LOD0–LOD2, smart collider sync, `docs/Member2_Report.md`. |
+| **Member 3** | **Omar Abdel Nasser** (`@amorycr` \| `221006892`) | `feat/m3-interaction` (`760f786`) | **Feature Complete on Branch** *(Pending 2 Small PR Polish Items Before Merge)* | 6/6 prefabs PASS, Play-Mode smoke PASS, `SimulateInteraction` API, `docs/Member3_Report.md`. Pending: AI disclosure in report + `GetPropertyBlock` in soil tint. |
+| **Member 4** | **Hazem Taha** (`@hazemt05`) | `feat/m4-environment` | **In Progress** | Pull latest `main` docs before branching/PR; coordinate soil wetness ownership & wind hook. |
+| **Member 5** | **Bassel Adel** (`@Basselad`) | `feat/m5-eval-ui` | **In Progress** | Pull latest `main` docs before branching/PR; wire M2/M3 assets post-merge & capture real Play-Mode GPU FPS scaling. |
+
+---
+
+## 2A. Verified Engineering Findings & Updated Contracts (Dec 17, 2026)
+
+Cross-branch verification in **Unity `6000.7.0f1`** combining `feat/m2-geometry` and `origin/feat/m3-interaction` (in a temporary isolated verification branch, with `0` merge conflicts, `0` C# errors/warnings, `0` shader errors, `6/6` M3 prefabs PASS, `54/54` M2 geometry PASS, and `6/6` `BenchmarkRunner` PASS) surfaced the following critical technical rules for all 5 teammates:
+
+1. **URP `17.7.0` Forward+ Rendering (`PC_Renderer.asset`, `m_RenderingMode: 2`) & Unity 6.7 LTS APIs:**
+   - The project's PC URP renderer runs in **Forward+ (`m_RenderingMode: 2`)**. Any custom lit HLSL shader **MUST** compile Unity 6 URP Forward+ clustered additional lighting (`#pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP` + `LIGHT_LOOP_BEGIN(pixelLightCount)` / `LIGHT_LOOP_END` with `InputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionCS)`) so additional spotlights (such as Member 4's `GrowLampSpotLight`) illuminate objects on PC.
+   - All C# scripts **MUST** use `FindAnyObjectByType<T>()` (never obsolete `FindFirstObjectByType<T>()` or legacy `FindObjectOfType<T>()`).
+2. **Mandatory `MaterialPropertyBlock` Preservation Rule:**
+   - Any script writing per-renderer properties (plant foliage uniforms, soil wetness color/smoothness, lamp bulb glow, or highlight rings) **MUST** call `renderer.GetPropertyBlock(mpb)` before writing and then `renderer.SetPropertyBlock(mpb)` so sibling subsystems' properties are never clobbered.
+3. **Updated Guidance for Member 1 (Roaa — `feat/m1-simulation`):**
+   - M3's `GardenInteractionController` validates directly against `ApplyWater()`, `ApplyFertilizer()`, `ApplyPrune()`, `Moisture`, `Nutrients`, `Health`, `CurrentState`, and `Config.moistureOptimalMax` (fallback `0.75`, saturation guard `0.98`; current observed impulses $\Delta M \approx +0.26$, $\Delta N \approx +0.28$, $\Delta H \approx +0.12$). If any care impulse magnitudes or saturation thresholds change, document them explicitly in `docs/Member1_Report.md` Appendix A.
+   - Pair the 3 planned species `PlantConfig` assets (`HerbConfig.asset`, `SucculentConfig.asset`, `OrchidConfig.asset`) cleanly with M2's `PlantSpeciesArchetype` (`SunburstHerb`, `DesertSucculent`, `ShadeOrchid`) and expose `DominantLightDir` for M2's `PlantVisualController.SetPhototropismOverride(...)`.
+4. **Updated Guidance for Member 3 (Omar — `feat/m3-interaction`, 2 Quick Pre-Merge Items):**
+   - Add an **AI-Assisted Development Disclosure** section to `docs/Member3_Report.md` (mandatory per `Final_Project.pdf` Section 08).
+   - Call `soilRenderer.GetPropertyBlock(soilMpb);` right before setting `_BaseColor`/`_Color` inside `GardenInteractionController.UpdateSoilVisuals()` to safeguard Member 4's `SoilWetnessController`.
+5. **Updated Guidance for Member 4 (Hazem — `feat/m4-environment`):**
+   - Coordinate `SoilWetnessController` ownership with M3's fallback soil tint: always use `GetPropertyBlock` in `SoilWetnessController`, and leave M3's `soilRenderer` reference unassigned in M5's `GardenSceneBuilder` once `SoilWetnessController` owns final soil albedo + URP smoothness.
+   - Avoid double-playing care SFX: M3 already calls `GardenAudioManager.PlayWaterSfx()`, `PlayFertilizeSfx()`, `PlayPruneSfx()`, and `PlayLampToggleSfx(bool)` directly on successful actions (only subscribe to `OnCareFeedbackTriggered` for intentionally distinct secondary/spatial layers).
+   - Forward wind/weather parameters into M2's `PlantVisualController.SetWindParameters(strength, direction)` once branches merge; M2's `FoliageWindURP.shader` already supports Forward+ `GrowLampSpotLight` illumination automatically.
+6. **Updated Guidance for Member 5 (Bassel — `feat/m5-eval-ui`):**
+   - **Auto-Provisioning + Explicit Scene Wiring:** Both M2 (`ProceduralPlantMesh.Start()` $\rightarrow$ auto-attaches `PlantVisualController` + `FoliageWindURP`) and M3 (`GardenInteractionController` $\rightarrow$ auto-provisions `CameraOrbitController` + `CareFeedbackVFX`) work out-of-the-box in Play Mode with zero scene edits. Once branches merge, wire explicit assets in `GardenSceneBuilder.cs`:
+     * Assign `Assets/Shaders/Materials/Foliage{Stem,Leaf,Petal}URP.mat` explicitly (so `VirtualPlantCaretaker/URP/FoliageWindLit` is never stripped in standalone `.exe` builds),
+     * Assign `Assets/Scripts/Geometry/Profiles/{Herb,Succulent,Orchid}GeometryProfile.asset`,
+     * Instantiate `Assets/Prefabs/Interaction/InteractionFeedbackRig.prefab` and call `controller.ConfigureFeedbackVfx(...)`,
+     * Keep `controller.RegisterPointerOverUICheck(hud.IsPointerOverHUD)` wired,
+     * Optionally bind `controller.OnCareFeedbackTriggered` $\rightarrow$ `visualCtrl.HandleExternalCareImpulse(...)` for directional care rustle.
+   - **Deterministic Interaction Benchmarks:** In `BenchmarkRunner.cs`, invoke M3's `SimulateInteraction(CareTool, screenPos, bypassCooldown: true)` aiming at local `(0, 0.55, 0)` (guaranteed inside M2's synced `CapsuleCollider` across all 3 species, including `DesertSucculent` seedlings) and exercise HUD occlusion using the 4-argument overload (`ignoreUiGuard: false` $\rightarrow$ `PointerOverUI`).
+   - **Critical Play-Mode FPS Requirement:** Current `Results/metrics.csv` and `Results/benchmark_summary.json` on `main` were exported in offline batchmode (`estimated_fps = 10000.0`, `measuredLiveFps = 0.0`). Before drafting `Paper.pdf`, M5 **MUST** capture real **Play-Mode GPU FPS and P95 frame-time (ms)** across `1`, `3`, and `9` active procedural plants (LOD Auto vs. LOD0 forced) alongside M2's `ActiveVertexCount`, `ActiveTriangleCount`, `CurrentLodLevel`, and `LastMeshRebuildMs`.
+7. **Standardized `docs/MemberX_Report.md` Checklist (Mandatory for ALL 5 Members):**
+   - Full Name, GitHub handle, and **Student ID** in the title header.
+   - Exact file inventory (scripts, shaders, ScriptableObjects, prefabs, materials, CSVs) and mathematical equations / algorithms explicitly linked to **Lectures 1–8**.
+   - **Appendix A — PR Handoff Notes for Teammates** (exact public APIs and copy-pasteable wiring snippets).
+   - **Honest Technical Limitations** and strict compliance with *"no clinical stress-reduction claims required"* (Topic 02).
+   - Transparent **AI-Assisted Development Disclosure** (mandatory per `Final_Project.pdf` Section 08).
 
 ---
 
