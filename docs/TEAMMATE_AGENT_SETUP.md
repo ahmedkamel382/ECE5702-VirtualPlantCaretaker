@@ -11,13 +11,13 @@ This guide lets any teammate set up their local machine, exact Unity version (`6
    - Open your GitHub notifications or visit:  
      **https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/invitations**
    - Click **Accept invitation** so you have `push` (write) access to feature branches.
-2. **Pick Your Member Role & Personal Feature Branch:**
-   - Review [PROJECT_EXECUTION_PLAN.md](./PROJECT_EXECUTION_PLAN.md) and confirm which role (`1`–`5`) you own (all 5 members work directly in Unity 6.7 LTS + C#):
-     - **Member 1** (`feat/m1-simulation`): `Unity_Project/Assets/Scripts/Simulation/` & `Unity_Project/Assets/Config/` — Plant Physiology Engine, ODE/RK4 Solver & Multi-Species FSM
-     - **Member 2** (`feat/m2-geometry`): `Unity_Project/Assets/Scripts/Geometry/` & `Unity_Project/Assets/Shaders/` — Procedural FSPM Geometry, Dynamic Mesh Optimization & URP Foliage Shader
-     - **Member 3** (`feat/m3-interaction`): `Unity_Project/Assets/Scripts/Interaction/` & `Unity_Project/Assets/Prefabs/Interaction/` — Interactive Care Mechanics, 3D Raycasting, Particle Feedback & Camera Controller
-     - **Member 4** (`feat/m4-environment`): `Unity_Project/Assets/Scripts/Environment/` & `Unity_Project/Assets/Prefabs/Environment/` — Dynamic Environment, Day/Night URP Lighting, Soil Wetness & 3D Spatial Audio
-     - **Member 5** (`feat/m5-eval-ui`): `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, & `Results/generate_plots.py` — Controlled Baselines, Split-Viewport Mode, Automated Benchmarks, Runtime HUD & Scene Builder
+2. **Confirm Your Assigned Role & Personal Feature Branch:**
+   - Review [PROJECT_EXECUTION_PLAN.md](./PROJECT_EXECUTION_PLAN.md) and confirm your assigned role (`1`–`5`) below (all 5 members work directly in Unity 6.7 LTS + C# and maintain their own `docs/MemberX_Report.md`):
+     - **Member 1 — Roaa Ahmed** (`@roaaahmed6677-bot`) → `feat/m1-simulation`: `Unity_Project/Assets/Scripts/Simulation/` & `Unity_Project/Assets/Config/` — Plant Physiology Engine, ODE/RK4 Solver & Multi-Species FSM
+     - **Member 2 — Ahmed Khalid** (`@ahmedkamel382`) → `feat/m2-geometry`: `Unity_Project/Assets/Scripts/Geometry/` & `Unity_Project/Assets/Shaders/` — Procedural FSPM Geometry, Dynamic Mesh Optimization & URP Foliage Shader
+     - **Member 3 — Omar Abdel Nasser** (`@amorycr`) → `feat/m3-interaction`: `Unity_Project/Assets/Scripts/Interaction/` & `Unity_Project/Assets/Prefabs/Interaction/` — Interactive Care Mechanics, 3D Raycasting, Particle Feedback & Camera Controller
+     - **Member 4 — Hazem Taha** (`@hazemt05`) → `feat/m4-environment`: `Unity_Project/Assets/Scripts/Environment/` & `Unity_Project/Assets/Prefabs/Environment/` — Dynamic Environment, Day/Night URP Lighting, Soil Wetness & 3D Spatial Audio
+     - **Member 5 — Bassel Adel** (`@Basselad`) → `feat/m5-eval-ui`: `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, & `Results/generate_plots.py` — Controlled Baselines, Split-Viewport Mode, Automated Benchmarks, Runtime HUD & Scene Builder
 3. **Copy & Paste the Prompt in Section B (Includes C# IDE Choice):**
    - Open your preferred AI coding agent (**Claude Code, Codex CLI, Antigravity, Cursor, Windsurf, or Copilot Agent**).
    - Copy the **entire fenced prompt block** in Section B below in one click and paste it into a new agent conversation.
@@ -95,11 +95,11 @@ STEP 3 — CLONE THE PUBLIC REPO & CONFIGURE MY PERSONAL FEATURE BRANCH
    `git clone https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker.git`
 2. Enter the cloned directory, verify the active branch is `main` (`git branch`), and verify `git pull origin main` succeeds cleanly.
 3. Ask me which Member role (`1` through `5`) I am taking (all 5 members work directly in Unity 6.7 LTS + C#):
-   - Member 1 -> `feat/m1-simulation` (owns `Unity_Project/Assets/Scripts/Simulation/` & `Unity_Project/Assets/Config/`)
-   - Member 2 -> `feat/m2-geometry` (owns `Unity_Project/Assets/Scripts/Geometry/` & `Unity_Project/Assets/Shaders/`)
-   - Member 3 -> `feat/m3-interaction` (owns `Unity_Project/Assets/Scripts/Interaction/` & `Unity_Project/Assets/Prefabs/Interaction/`)
-   - Member 4 -> `feat/m4-environment` (owns `Unity_Project/Assets/Scripts/Environment/` & `Unity_Project/Assets/Prefabs/Environment/`)
-   - Member 5 -> `feat/m5-eval-ui` (owns `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, & `Results/generate_plots.py`)
+   - Member 1 (Roaa Ahmed, GitHub: `roaaahmed6677-bot`) -> `feat/m1-simulation` (owns `Unity_Project/Assets/Scripts/Simulation/` & `Unity_Project/Assets/Config/`)
+   - Member 2 (Ahmed Khalid, GitHub: `ahmedkamel382`) -> `feat/m2-geometry` (owns `Unity_Project/Assets/Scripts/Geometry/` & `Unity_Project/Assets/Shaders/`)
+   - Member 3 (Omar Abdel Nasser, GitHub: `amorycr`) -> `feat/m3-interaction` (owns `Unity_Project/Assets/Scripts/Interaction/` & `Unity_Project/Assets/Prefabs/Interaction/`)
+   - Member 4 (Hazem Taha, GitHub: `hazemt05`) -> `feat/m4-environment` (owns `Unity_Project/Assets/Scripts/Environment/` & `Unity_Project/Assets/Prefabs/Environment/`)
+   - Member 5 (Bassel Adel, GitHub: `Basselad`) -> `feat/m5-eval-ui` (owns `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, & `Results/generate_plots.py`)
 4. Once I answer, create and switch to my personal feature branch (`git checkout -b <my-branch>`) so I NEVER push unreviewed work directly to `main`.
 
 ======================================================================

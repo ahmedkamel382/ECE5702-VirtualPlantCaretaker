@@ -1,4 +1,4 @@
-# Member 1 Technical Implementation Report — [Full Name] ([Student ID])
+# Member 1 Technical Implementation Report — Roaa Ahmed (GitHub: roaaahmed6677-bot | ID: [Student ID])
 
 - **Subsystem:** Plant Physiology Engine, Coupled ODE/RK4 Solver & Multi-Species FSM
 - **Git Branch:** `feat/m1-simulation`

@@ -12,17 +12,17 @@ An interactive 3D Functional–Structural Plant Model (FSPM) and virtual plant c
 
 ---
 
-## Team & Collaborators (5-Student Team)
+## Team & Collaborators (5-Student Pure-Unity Team)
 
-| GitHub Handle | Access | Status | Notes |
-| --- | --- | --- | --- |
-| [`@ahmedkamel382`](https://github.com/ahmedkamel382) | Admin / Owner | Active | Repository lead & initial scaffold |
-| [`@amorycr`](https://github.com/AmoryCR) | Push (`write`) | Active | Collaborator active on repository |
-| [`@Basselad`](https://github.com/Basselad) | Push (`write`) | Invited | Collaborator invitation sent |
-| *Teammate 4 (TBD)* | Push (`write`) | Pending | Will be added soon to complete the 5-student team |
-| *Teammate 5 (TBD)* | Push (`write`) | Pending | Will be added soon to complete the 5-student team |
+| Role | Full Name | GitHub Handle | Access | Status | Feature Branch |
+| :---: | :--- | :--- | :--- | :--- | :--- |
+| **Member 1** | **Roaa Ahmed** | [`@roaaahmed6677-bot`](https://github.com/roaaahmed6677-bot) | Push (`write`) | Active | `feat/m1-simulation` |
+| **Member 2** | **Ahmed Khalid** | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | Admin / Owner | Active | `feat/m2-geometry` |
+| **Member 3** | **Omar Abdel Nasser** | [`@amorycr`](https://github.com/AmoryCR) | Push (`write`) | Active | `feat/m3-interaction` |
+| **Member 4** | **Hazem Taha** | [`@hazemt05`](https://github.com/hazemt05) | Push (`write`) | Active | `feat/m4-environment` |
+| **Member 5** | **Bassel Adel** | [`@Basselad`](https://github.com/Basselad) | Push (`write`) | Active | `feat/m5-eval-ui` |
 
-> **Note:** `AmoryCR` (`amorycr`) is active and `Basselad` is currently invited with `push` access (`2` collaborators added/invited alongside `ahmedkamel382`), and **two additional teammates will be added soon** to complete the 5-student team.
+> **All 5 team members are active on GitHub** and work directly in **Unity 6.7 LTS + C#** on their own isolated folders and feature branches. No single member is assigned solely to the paper or video—each member maintains `docs/MemberX_Report.md`, and the final deliverables are assembled collectively.
 
 ---
 
@@ -83,10 +83,10 @@ VirtualPlantCaretaker/
 
 > **Pure-Unity 5-Member Workflow:** All 5 members code directly in **Unity 6.7 LTS + C#** on isolated folders and personal branches (see [docs/PROJECT_EXECUTION_PLAN.md](./docs/PROJECT_EXECUTION_PLAN.md)). No member is assigned solely to the paper or video—every member maintains `docs/MemberX_Report.md`, and final deliverables are assembled collectively.
 
-| Member | Branch | Owned Paths | Core Responsibilities |
-| --- | --- | --- | --- |
-| **Member 1** | `feat/m1-simulation` | `Unity_Project/Assets/Scripts/Simulation/`, `Unity_Project/Assets/Config/` | Coupled ODE/RK4 physiology solver, 3 species `ScriptableObject` configs, hysteresis FSM, save/load |
-| **Member 2** | `feat/m2-geometry` | `Unity_Project/Assets/Scripts/Geometry/`, `Unity_Project/Assets/Shaders/` | 100% procedural 3D plant mesh, phyllotaxis, turgor droop, chlorophyll tint, URP foliage wind shader & LOD |
-| **Member 3** | `feat/m3-interaction` | `Unity_Project/Assets/Scripts/Interaction/`, `Unity_Project/Assets/Prefabs/Interaction/` | New Input System 3D raycast care tools, particle feedback VFX, damped orbit/focus camera, interaction telemetry |
-| **Member 4** | `feat/m4-environment` | `Unity_Project/Assets/Scripts/Environment/`, `Unity_Project/Assets/Prefabs/Environment/` | Day/Night URP lighting, Grow Lamp, soil wetness shader, 3D spatial/synthesized audio, CC0 greenhouse dressing |
-| **Member 5** | `feat/m5-eval-ui` | `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, `Results/generate_plots.py` | `BaselinePlantModel`, split-viewport comparison, `BenchmarkRunner`, `RuntimeProfiler`, `GardenHUD`, `GardenSceneBuilder`, IEEE plots |
+| Member | Name (`GitHub`) | Branch | Owned Paths | Core Responsibilities |
+| --- | --- | --- | --- | --- |
+| **Member 1** | Roaa Ahmed (`@roaaahmed6677-bot`) | `feat/m1-simulation` | `Unity_Project/Assets/Scripts/Simulation/`, `Unity_Project/Assets/Config/` | Coupled ODE/RK4 physiology solver, 3 species `ScriptableObject` configs, hysteresis FSM, save/load |
+| **Member 2** | Ahmed Khalid (`@ahmedkamel382`) | `feat/m2-geometry` | `Unity_Project/Assets/Scripts/Geometry/`, `Unity_Project/Assets/Shaders/` | 100% procedural 3D plant mesh, phyllotaxis, turgor droop, chlorophyll tint, URP foliage wind shader & LOD |
+| **Member 3** | Omar Abdel Nasser (`@amorycr`) | `feat/m3-interaction` | `Unity_Project/Assets/Scripts/Interaction/`, `Unity_Project/Assets/Prefabs/Interaction/` | New Input System 3D raycast care tools, particle feedback VFX, damped orbit/focus camera, interaction telemetry |
+| **Member 4** | Hazem Taha (`@hazemt05`) | `feat/m4-environment` | `Unity_Project/Assets/Scripts/Environment/`, `Unity_Project/Assets/Prefabs/Environment/` | Day/Night URP lighting, Grow Lamp, soil wetness shader, 3D spatial/synthesized audio, CC0 greenhouse dressing |
+| **Member 5** | Bassel Adel (`@Basselad`) | `feat/m5-eval-ui` | `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, `Results/generate_plots.py` | `BaselinePlantModel`, split-viewport comparison, `BenchmarkRunner`, `RuntimeProfiler`, `GardenHUD`, `GardenSceneBuilder`, IEEE plots |

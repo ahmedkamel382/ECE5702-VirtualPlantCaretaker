@@ -1,4 +1,4 @@
-# Member 3 Technical Implementation Report — [Full Name] ([Student ID])
+# Member 3 Technical Implementation Report — Omar Abdel Nasser (GitHub: amorycr | ID: [Student ID])
 
 - **Subsystem:** Interactive Care Mechanics, 3D Raycasting, Particle Feedback & Camera Controller
 - **Git Branch:** `feat/m3-interaction`

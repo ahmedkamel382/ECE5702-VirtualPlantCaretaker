@@ -55,6 +55,16 @@ Each virtual plant tracks a continuous state vector $\mathbf{x}(t) = [M(t), L(t)
 
 **Core Rule:** Every single team member works directly in Unity 6.7 LTS + C# on their own Git branch and owns a distinct technical subsystem. **No single member is assigned solely to writing the paper or making the video**—instead, each member delivers a mandatory engineering report (`docs/MemberX_Report.md`), and the team assembles `Paper.pdf`, `Demo.mp4`, and `Presentation.pptx` together on Days 7–8.
 
+### Confirmed 5-Member Team & GitHub Roster
+
+| Role | Full Name | GitHub Handle | Feature Branch | Owned Unity Folders / Files |
+| :---: | :--- | :--- | :--- | :--- |
+| **Member 1** | **Roaa Ahmed** | [`@roaaahmed6677-bot`](https://github.com/roaaahmed6677-bot) | `feat/m1-simulation` | `Unity_Project/Assets/Scripts/Simulation/`, `Unity_Project/Assets/Config/` |
+| **Member 2** | **Ahmed Khalid** | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | `feat/m2-geometry` | `Unity_Project/Assets/Scripts/Geometry/`, `Unity_Project/Assets/Shaders/` |
+| **Member 3** | **Omar Abdel Nasser** | [`@amorycr`](https://github.com/AmoryCR) | `feat/m3-interaction` | `Unity_Project/Assets/Scripts/Interaction/`, `Unity_Project/Assets/Prefabs/Interaction/` |
+| **Member 4** | **Hazem Taha** | [`@hazemt05`](https://github.com/hazemt05) | `feat/m4-environment` | `Unity_Project/Assets/Scripts/Environment/`, `Unity_Project/Assets/Prefabs/Environment/` |
+| **Member 5** | **Bassel Adel** | [`@Basselad`](https://github.com/Basselad) | `feat/m5-eval-ui` | `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, `Results/generate_plots.py` |
+
 ---
 
 ### Member 1 — Plant Physiology Engine, ODE/RK4 Solver & Multi-Species FSM
