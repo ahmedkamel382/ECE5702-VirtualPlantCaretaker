@@ -72,10 +72,13 @@ namespace VirtualPlantCaretaker.Environment
         [SerializeField] private Transform orbitTarget;
         [SerializeField] private Renderer soilRenderer;
 
-        [Header("Visual Feedback Particle Systems (Auto-created if unassigned)")]
+        [Header("Visual Feedback Particle Systems (Legacy refs, forwarded to CareFeedbackVFX)")]
         [SerializeField] private ParticleSystem waterDropletParticles;
         [SerializeField] private ParticleSystem nutrientSparkleParticles;
         [SerializeField] private ParticleSystem pruneLeafParticles;
+
+        [Header("Feedback VFX (auto-resolved or created at runtime if unassigned)")]
+        [SerializeField] private CareFeedbackVFX feedbackVfx;
 
         [Header("Interaction Settings")]
         [SerializeField] private CareTool activeTool = CareTool.Water;
@@ -110,6 +113,7 @@ namespace VirtualPlantCaretaker.Environment
         public IReadOnlyList<PlantSimulation> RegisteredPlants => registeredPlants;
         public int RegisteredPlantCount => registeredPlants.Count;
         public CameraOrbitController OrbitController => orbitController;
+        public CareFeedbackVFX FeedbackVfx => feedbackVfx;
         public CameraViewMode CameraMode => orbitController != null ? orbitController.CurrentMode : CameraViewMode.CloseUp;
         public InteractionEvent LastInteraction { get; private set; }
 
@@ -136,7 +140,7 @@ namespace VirtualPlantCaretaker.Environment
             ResolveReferences();
             EnsureOrbitController();
             RegisterScenePlantsIfNeeded();
-            EnsureParticleSystems();
+            EnsureFeedbackVfx();
             ConfigureOrbitController();
         }
 
@@ -145,6 +149,7 @@ namespace VirtualPlantCaretaker.Environment
             EnsureRuntimeLinks();
             UpdateSoilVisuals();
             HandleKeyboardShortcuts();
+            UpdateHoverFeedback();
             HandleMouseRaycastInteraction();
         }
 
@@ -179,6 +184,31 @@ namespace VirtualPlantCaretaker.Environment
             }
 
             ConfigureOrbitController();
+            EnsureFeedbackVfx();
+        }
+
+        /// <summary>
+        /// Assigns the <see cref="CareFeedbackVFX"/> instance (e.g. an instantiated
+        /// <c>Assets/Prefabs/Interaction/InteractionFeedbackRig.prefab</c>) used for bursts and rings.
+        /// </summary>
+        public void ConfigureFeedbackVfx(CareFeedbackVFX vfx)
+        {
+            feedbackVfx = vfx;
+            if (feedbackVfx == null)
+            {
+                return;
+            }
+
+            feedbackVfx.ConfigureExternalEffects(
+                waterDropletParticles,
+                nutrientSparkleParticles,
+                pruneLeafParticles);
+
+            if (Application.isPlaying)
+            {
+                feedbackVfx.EnsureInitialized();
+                feedbackVfx.SetSelectedPlant(selectedPlant);
+            }
         }
 
         public void RegisterPointerOverUICheck(Func<Vector2, bool> check)
@@ -272,6 +302,11 @@ namespace VirtualPlantCaretaker.Environment
                 {
                     orbitController.SetOrbitTarget(plant.transform);
                 }
+            }
+
+            if (Application.isPlaying && feedbackVfx != null)
+            {
+                feedbackVfx.SetSelectedPlant(plant);
             }
 
             if (previous != plant)
@@ -534,7 +569,7 @@ namespace VirtualPlantCaretaker.Environment
                         return InteractionRejectionReason.NoEffect;
                     }
 
-                    PlayBurst(waterDropletParticles, effectPos + Vector3.up * 0.35f, 26);
+                    TriggerWaterFeedback(effectPos);
                     audioManager?.PlayWaterSfx();
                     SetFeedback($"Watered {plant.name} -> Moisture {plant.Moisture * 100f:F0}%");
                     return InteractionRejectionReason.None;
@@ -550,7 +585,7 @@ namespace VirtualPlantCaretaker.Environment
                         return InteractionRejectionReason.NoEffect;
                     }
 
-                    PlayBurst(nutrientSparkleParticles, effectPos, 24);
+                    TriggerFertilizerFeedback(effectPos);
                     audioManager?.PlayFertilizeSfx();
                     SetFeedback($"Applied fertilizer to {plant.name} -> Nutrients {plant.Nutrients * 100f:F0}%");
                     return InteractionRejectionReason.None;
@@ -573,7 +608,7 @@ namespace VirtualPlantCaretaker.Environment
                         return InteractionRejectionReason.NoEffect;
                     }
 
-                    PlayBurst(pruneLeafParticles, effectPos + Vector3.up * 0.15f, 16);
+                    TriggerPruneFeedback(effectPos);
                     audioManager?.PlayPruneSfx();
                     SetFeedback($"Pruned & aerated {plant.name} -> Health {plant.Health * 100f:F0}%");
                     return InteractionRejectionReason.None;
@@ -800,95 +835,37 @@ namespace VirtualPlantCaretaker.Environment
             soilRenderer.SetPropertyBlock(soilMpb);
         }
 
-        private void EnsureParticleSystems()
+        private void TriggerWaterFeedback(Vector3 hitPos)
         {
-            if (waterDropletParticles == null)
+            if (Application.isPlaying && feedbackVfx != null)
             {
-                waterDropletParticles = CreateProceduralBurstParticles(
-                    "WaterDropletParticles",
-                    new Color(0.25f, 0.72f, 1.0f, 0.92f),
-                    0.055f,
-                    0.85f,
-                    gravityModifier: 1.4f,
-                    initialSpeed: 1.2f,
-                    emitUpward: false);
+                feedbackVfx.PlayWaterBurst(hitPos);
+                return;
             }
 
-            if (nutrientSparkleParticles == null)
-            {
-                nutrientSparkleParticles = CreateProceduralBurstParticles(
-                    "NutrientSparkleParticles",
-                    new Color(0.95f, 0.84f, 0.24f, 0.95f),
-                    0.05f,
-                    1.05f,
-                    gravityModifier: -0.25f,
-                    initialSpeed: 0.95f,
-                    emitUpward: true);
-            }
-
-            if (pruneLeafParticles == null)
-            {
-                pruneLeafParticles = CreateProceduralBurstParticles(
-                    "PruneLeafParticles",
-                    new Color(0.32f, 0.78f, 0.34f, 0.92f),
-                    0.048f,
-                    0.75f,
-                    gravityModifier: 0.65f,
-                    initialSpeed: 1.35f,
-                    emitUpward: true);
-            }
+            PlayBurst(waterDropletParticles, hitPos + Vector3.up * 0.35f, 26);
         }
 
-        private ParticleSystem CreateProceduralBurstParticles(
-            string objName,
-            Color startColor,
-            float particleSize,
-            float lifetime,
-            float gravityModifier,
-            float initialSpeed,
-            bool emitUpward)
+        private void TriggerFertilizerFeedback(Vector3 hitPos)
         {
-            GameObject go = new GameObject(objName);
-            go.transform.SetParent(transform, false);
-            ParticleSystem ps = go.AddComponent<ParticleSystem>();
-
-            ParticleSystem.MainModule main = ps.main;
-            main.playOnAwake = false;
-            main.loop = false;
-            main.startLifetime = lifetime;
-            main.startSpeed = initialSpeed;
-            main.startSize = particleSize;
-            main.startColor = startColor;
-            main.gravityModifier = gravityModifier;
-            main.maxParticles = 64;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-
-            ParticleSystem.EmissionModule emission = ps.emission;
-            emission.enabled = false;
-
-            ParticleSystem.ShapeModule shape = ps.shape;
-            shape.enabled = true;
-            shape.shapeType = ParticleSystemShapeType.Sphere;
-            shape.radius = 0.26f;
-            if (!emitUpward)
+            if (Application.isPlaying && feedbackVfx != null)
             {
-                shape.rotation = new Vector3(180f, 0f, 0f);
+                feedbackVfx.PlayFertilizerBurst(hitPos);
+                return;
             }
 
-            ParticleSystemRenderer psr = go.GetComponent<ParticleSystemRenderer>();
-            Shader particleShader = Shader.Find("Universal Render Pipeline/Particles/Unlit")
-                                    ?? Shader.Find("Universal Render Pipeline/Unlit")
-                                    ?? Shader.Find("Sprites/Default");
-            if (particleShader != null)
+            PlayBurst(nutrientSparkleParticles, hitPos, 24);
+        }
+
+        private void TriggerPruneFeedback(Vector3 hitPos)
+        {
+            if (Application.isPlaying && feedbackVfx != null)
             {
-                Material mat = new Material(particleShader);
-                mat.color = startColor;
-                if (mat.HasProperty(BaseColorId)) mat.SetColor(BaseColorId, startColor);
-                psr.sharedMaterial = mat;
+                feedbackVfx.PlayPruneBurst(hitPos);
+                return;
             }
 
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            return ps;
+            PlayBurst(pruneLeafParticles, hitPos + Vector3.up * 0.15f, 16);
         }
 
         private static void PlayBurst(ParticleSystem ps, Vector3 worldPos, int count)
@@ -899,7 +876,82 @@ namespace VirtualPlantCaretaker.Environment
             }
 
             ps.transform.position = worldPos;
+            ps.Play(false);
             ps.Emit(count);
+        }
+
+        private void EnsureFeedbackVfx()
+        {
+            if (feedbackVfx == null)
+            {
+                feedbackVfx = GetComponent<CareFeedbackVFX>();
+                if (feedbackVfx == null && Application.isPlaying)
+                {
+                    feedbackVfx = FindAnyObjectByType<CareFeedbackVFX>();
+                    if (feedbackVfx == null)
+                    {
+                        feedbackVfx = gameObject.AddComponent<CareFeedbackVFX>();
+                    }
+                }
+            }
+
+            if (feedbackVfx == null)
+            {
+                return;
+            }
+
+            feedbackVfx.ConfigureExternalEffects(
+                waterDropletParticles,
+                nutrientSparkleParticles,
+                pruneLeafParticles);
+
+            if (Application.isPlaying)
+            {
+                feedbackVfx.EnsureInitialized();
+                feedbackVfx.SetSelectedPlant(selectedPlant);
+            }
+        }
+
+        private void UpdateHoverFeedback()
+        {
+#if ENABLE_INPUT_SYSTEM
+            if (!Application.isPlaying || mainCamera == null)
+            {
+                return;
+            }
+
+            if (feedbackVfx == null)
+            {
+                return;
+            }
+
+            Mouse mouse = Mouse.current;
+            if (mouse == null)
+            {
+                feedbackVfx.SetHoveredPlant(null, activeTool);
+                return;
+            }
+
+            Vector2 mousePos = mouse.position.ReadValue();
+            if (pointerOverUiCheck != null && pointerOverUiCheck(mousePos))
+            {
+                feedbackVfx.SetHoveredPlant(null, activeTool);
+                return;
+            }
+
+            PlantSimulation hoveredPlant = null;
+            Ray ray = mainCamera.ScreenPointToRay(mousePos);
+            if (Physics.Raycast(ray, out RaycastHit hit, maxRayDistance))
+            {
+                Transform hitTransform = hit.collider != null ? hit.collider.transform : null;
+                if (!IsLampHierarchy(hitTransform))
+                {
+                    hoveredPlant = ResolvePlantFromHit(hit);
+                }
+            }
+
+            feedbackVfx.SetHoveredPlant(hoveredPlant, activeTool);
+#endif
         }
 
         private void SetFeedback(string message)
@@ -1055,6 +1107,11 @@ namespace VirtualPlantCaretaker.Environment
             if (orbitController == null)
             {
                 EnsureOrbitController();
+            }
+
+            if (feedbackVfx == null && Application.isPlaying)
+            {
+                EnsureFeedbackVfx();
             }
         }
 
