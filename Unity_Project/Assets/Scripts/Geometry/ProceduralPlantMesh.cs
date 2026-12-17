@@ -32,6 +32,20 @@ namespace VirtualPlantCaretaker.Geometry
         [SerializeField, Range(0.0005f, 0.05f)] private float rebuildEpsilon = 0.004f;
         [SerializeField] private bool emitDoubleSidedBladeBackfaces = true;
 
+        [Header("Bounds, Pot-Rim Clearance & Runtime Integration")]
+        [Tooltip("Extra XZ render-bounds padding (m) to prevent frustum culling pops during GPU wind sway in Close-Up camera.")]
+        [SerializeField, Range(0f, 0.40f)] private float windBoundsPaddingXZ = 0.16f;
+        [Tooltip("Extra Y render-bounds padding (m) to prevent frustum culling pops during GPU wind sway.")]
+        [SerializeField, Range(0f, 0.30f)] private float windBoundsPaddingY = 0.10f;
+        [Tooltip("Minimum local Y clearance (m) for outer drooping foliage (r > outerRimClearanceRadius) to clear M3 pot-rim highlight rings.")]
+        [SerializeField, Range(0.02f, 0.15f)] private float minOuterFoliageClearanceY = 0.062f;
+        [Tooltip("Horizontal radius (m) beyond which drooping leaves/branches clear the pot-rim rings.")]
+        [SerializeField, Range(0.15f, 0.45f)] private float outerRimClearanceRadius = 0.28f;
+        [Tooltip("Synchronizes a sibling CapsuleCollider with canopy bounds while preserving M3/M5 (0, 0.55, 0) picking aim.")]
+        [SerializeField] private bool syncCapsuleColliderToCanopy = true;
+        [Tooltip("Automatically attaches PlantVisualController on Play so unmodified MainGarden.unity gets live URP foliage wind & EMA smoothing.")]
+        [SerializeField] private bool autoAttachVisualControllerInPlayMode = true;
+
         // Legacy serialized fields preserved for 100% MainGarden.unity scene YAML serialization compatibility.
         // Active geometry uses SpeciesGeometryProfile (or auto-provisioned runtime presets).
 #pragma warning disable CS0414
@@ -57,6 +71,7 @@ namespace VirtualPlantCaretaker.Geometry
 
         private MeshFilter meshFilter;
         private MeshRenderer meshRenderer;
+        private CapsuleCollider plantCapsuleCollider;
         private Mesh proceduralMesh;
         private SpeciesGeometryProfile runtimeFallbackProfile;
 
@@ -166,6 +181,29 @@ namespace VirtualPlantCaretaker.Geometry
         {
             InitializeComponents();
             RebuildMeshNow();
+        }
+
+        private void Start()
+        {
+            if (Application.isPlaying && autoAttachVisualControllerInPlayMode)
+            {
+                EnsureVisualControllerForRuntime();
+            }
+        }
+
+        /// <summary>
+        /// Auto-provisions <see cref="PlantVisualController"/> at runtime when absent so unmodified scenes
+        /// receive EMA smoothing, live phototropism, care rustle impulses, and URP foliage materials automatically.
+        /// </summary>
+        public PlantVisualController EnsureVisualControllerForRuntime()
+        {
+            PlantVisualController existing = GetComponent<PlantVisualController>();
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            return gameObject.AddComponent<PlantVisualController>();
         }
 
         private void OnDestroy()
@@ -574,8 +612,12 @@ namespace VirtualPlantCaretaker.Geometry
 
                 float upLift = Mathf.Lerp(0.58f, 0.24f, frac) - droopAngleRad * 0.40f;
                 Vector3 bp0 = attachPos;
-                Vector3 bp1 = attachPos + radialDir * (branchLen * 0.48f) + Vector3.up * (branchLen * Mathf.Max(-0.20f, upLift * 0.65f));
-                Vector3 bp2 = attachPos + radialDir * branchLen + Vector3.up * (branchLen * upLift * 0.72f - droopAngleRad * branchLen * 0.22f);
+                Vector3 bp1 = ApplyOuterRimClearance(
+                    attachPos + radialDir * (branchLen * 0.48f) + Vector3.up * (branchLen * Mathf.Max(-0.20f, upLift * 0.65f)),
+                    0f);
+                Vector3 bp2 = ApplyOuterRimClearance(
+                    attachPos + radialDir * branchLen + Vector3.up * (branchLen * upLift * 0.72f - droopAngleRad * branchLen * 0.22f),
+                    0f);
 
                 EvaluateQuadraticBezierSpine(bp0, bp1, bp2, lod.branchSpineSteps, branchSpineBuffer);
 
@@ -930,8 +972,8 @@ namespace VirtualPlantCaretaker.Geometry
 
             Vector3 p0 = new Vector3(0f, crownHeight * 0.65f, 0f);
             Vector3 p1 = new Vector3(0f, stalkHeight * 0.62f, 0f) + horizontalLight * (archReach * 0.12f);
-            Vector3 p2 = new Vector3(0f, stalkHeight * 1.06f, 0f) + horizontalLight * (archReach * 0.66f);
-            Vector3 p3 = new Vector3(0f, stalkHeight - archDrop, 0f) + horizontalLight * archReach;
+            Vector3 p2 = ApplyOuterRimClearance(new Vector3(0f, stalkHeight * 1.06f, 0f) + horizontalLight * (archReach * 0.66f), 0f);
+            Vector3 p3 = ApplyOuterRimClearance(new Vector3(0f, stalkHeight - archDrop, 0f) + horizontalLight * archReach, 0f);
 
             EvaluateCubicBezierSpine(p0, p1, p2, p3, lod.stemSpineSteps, mainSpineBuffer);
 
@@ -1213,6 +1255,7 @@ namespace VirtualPlantCaretaker.Geometry
                     float cupLift = halfW * absLat * vFoldTan;
 
                     Vector3 pos = rowCenter + side * (lateral * halfW) + Vector3.up * cupLift;
+                    pos = ApplyOuterRimClearance(pos, normalOffset);
                     // Subtle midrib-to-margin and base-to-tip chlorophyll gradient
                     Color col = Color.Lerp(baseColor * 0.88f, baseColor * 1.08f, t * 0.7f + (1f - absLat) * 0.3f);
 
@@ -1575,22 +1618,23 @@ namespace VirtualPlantCaretaker.Geometry
                 float halfW = Mathf.Max(0.0020f, width * 0.5f * Mathf.Sin(t * Mathf.PI * 0.92f + 0.10f));
                 Vector3 outVec = Vector3.Lerp(axisUp, radialDir, Mathf.Clamp01(openTilt * (0.38f + 0.62f * t))).normalized;
                 Vector3 pos = origin + outVec * (length * t) + axisUp * (0.016f * Mathf.Sin(t * Mathf.PI) + normalOffset);
+                pos = ApplyOuterRimClearance(pos, normalOffset);
 
                 float windW = Mathf.Lerp(baseWindWeight, tipWindWeight, t * t);
                 Vector4 uv3 = new Vector4(windW, organPhase, organId, 0f);
                 Color col = Color.Lerp(baseColor * 0.85f, tipColor, t);
 
-                vertices.Add(pos - sideDir * halfW);
+                vertices.Add(ApplyOuterRimClearance(pos - sideDir * halfW, normalOffset));
                 uvs.Add(new Vector2(0f, t));
                 uv3s.Add(uv3);
                 colors.Add(col);
 
-                vertices.Add(pos + axisUp * (halfW * 0.16f));
+                vertices.Add(ApplyOuterRimClearance(pos + axisUp * (halfW * 0.16f), normalOffset));
                 uvs.Add(new Vector2(0.5f, t));
                 uv3s.Add(uv3);
                 colors.Add(col);
 
-                vertices.Add(pos + sideDir * halfW);
+                vertices.Add(ApplyOuterRimClearance(pos + sideDir * halfW, normalOffset));
                 uvs.Add(new Vector2(1f, t));
                 uv3s.Add(uv3);
                 colors.Add(col);
@@ -1740,6 +1784,27 @@ namespace VirtualPlantCaretaker.Geometry
             return ++organCounter;
         }
 
+        private Vector3 ApplyOuterRimClearance(Vector3 localPos, float normalOffset)
+        {
+            float horizDistSq = localPos.x * localPos.x + localPos.z * localPos.z;
+            float rampStart = Mathf.Max(0.10f, outerRimClearanceRadius - 0.04f);
+            if (horizDistSq <= rampStart * rampStart)
+            {
+                return localPos;
+            }
+
+            float horizDist = Mathf.Sqrt(horizDistSq);
+            float blend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(rampStart, outerRimClearanceRadius, horizDist));
+            // Keep front/back faces separated by normalOffset even when resting near the clearance floor
+            float floorY = minOuterFoliageClearanceY + (normalOffset < 0f ? 0f : 0.0008f);
+            if (localPos.y < floorY)
+            {
+                localPos.y = Mathf.Lerp(localPos.y, floorY, blend);
+            }
+
+            return localPos;
+        }
+
         private void UpdateCanopyAnchors()
         {
             Bounds localBounds = proceduralMesh != null && proceduralMesh.vertexCount > 0
@@ -1762,6 +1827,29 @@ namespace VirtualPlantCaretaker.Geometry
             worldBounds.Encapsulate(transform.TransformPoint(new Vector3(max.x, max.y, min.z)));
             worldBounds.Encapsulate(transform.TransformPoint(new Vector3(max.x, max.y, max.z)));
             CanopyBoundsWorld = worldBounds;
+
+            // Expand GPU render bounds (without mutating exact CanopyBoundsLocal) so GPU wind sway never pops
+            if (proceduralMesh != null && (windBoundsPaddingXZ > 0f || windBoundsPaddingY > 0f))
+            {
+                Bounds paddedRenderBounds = localBounds;
+                paddedRenderBounds.Expand(new Vector3(windBoundsPaddingXZ * 2f, windBoundsPaddingY * 2f, windBoundsPaddingXZ * 2f));
+                proceduralMesh.bounds = paddedRenderBounds;
+            }
+
+            // Smart species-aware CapsuleCollider sync (preserves M3/M5 (0, 0.55, 0) aim and stays clear of GrowLamp at r=0.79m)
+            if (syncCapsuleColliderToCanopy && plantCapsuleCollider != null)
+            {
+                float pickMinY = Mathf.Min(0.05f, localBounds.min.y);
+                float pickMaxY = Mathf.Max(0.90f, localBounds.max.y + 0.04f);
+                float horizExtent = Mathf.Max(localBounds.extents.x, localBounds.extents.z);
+
+                plantCapsuleCollider.radius = Mathf.Clamp(horizExtent, 0.34f, 0.74f);
+                plantCapsuleCollider.height = Mathf.Max(0.85f, pickMaxY - pickMinY);
+                plantCapsuleCollider.center = new Vector3(
+                    Mathf.Clamp(localBounds.center.x, -0.22f, 0.22f),
+                    (pickMinY + pickMaxY) * 0.5f,
+                    Mathf.Clamp(localBounds.center.z, -0.22f, 0.22f));
+            }
         }
 
         private void ApplyLegacySubmeshColorsIfNeeded(Color stemColor, Color leafColor, Color petalColor)
@@ -1809,6 +1897,7 @@ namespace VirtualPlantCaretaker.Geometry
         {
             if (meshFilter == null) meshFilter = GetComponent<MeshFilter>();
             if (meshRenderer == null) meshRenderer = GetComponent<MeshRenderer>();
+            if (plantCapsuleCollider == null) plantCapsuleCollider = GetComponent<CapsuleCollider>();
             if (simulation == null) simulation = GetComponent<PlantSimulation>();
 
             if (proceduralMesh == null)

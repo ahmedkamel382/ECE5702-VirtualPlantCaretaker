@@ -256,6 +256,32 @@ namespace VirtualPlantCaretaker.Geometry.Editor
                 failures.Add($"Suite 1: FoliageWindURP.shader has {msgCount} shader compiler error(s):\n{sb}");
             }
 
+            // Verify URP 17.7 Forward+ clustered light loop + Cull Back across all 4 passes
+            string fullShaderPath = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? Directory.GetCurrentDirectory(), ShaderPath.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(fullShaderPath))
+            {
+                string shaderSource = File.ReadAllText(fullShaderPath);
+                if (!shaderSource.Contains("_CLUSTER_LIGHT_LOOP") || !shaderSource.Contains("LIGHT_LOOP_BEGIN") || !shaderSource.Contains("LIGHT_LOOP_END"))
+                {
+                    failures.Add("Suite 1: FoliageWindURP.shader missing URP 17.7 Forward+ clustered light loop (_CLUSTER_LIGHT_LOOP / LIGHT_LOOP_BEGIN / LIGHT_LOOP_END).");
+                }
+
+                if (shaderSource.Contains("Cull Off"))
+                {
+                    failures.Add("Suite 1: FoliageWindURP.shader still contains 'Cull Off'; expected 'Cull Back' across all 4 passes.");
+                }
+
+                int cullBackCount = CountOccurrences(shaderSource, "Cull Back");
+                if (cullBackCount < 4)
+                {
+                    failures.Add($"Suite 1: FoliageWindURP.shader has {cullBackCount} 'Cull Back' directives, expected 4 (one per pass).");
+                }
+            }
+            else
+            {
+                failures.Add($"Suite 1: Shader source file missing at {fullShaderPath}.");
+            }
+
             string[] expectedPasses = { "UniversalForward", "ShadowCaster", "DepthOnly", "DepthNormals" };
             string[] matPaths = { StemMaterialPath, LeafMaterialPath, PetalMaterialPath };
 
@@ -309,6 +335,10 @@ namespace VirtualPlantCaretaker.Geometry.Editor
                 tempRoot.transform.position = new Vector3(0f, 0.73f, 0f);
                 MeshFilter mf = tempRoot.AddComponent<MeshFilter>();
                 MeshRenderer mr = tempRoot.AddComponent<MeshRenderer>();
+                CapsuleCollider capCollider = tempRoot.AddComponent<CapsuleCollider>();
+                capCollider.center = new Vector3(0f, 0.55f, 0f);
+                capCollider.radius = 0.42f;
+                capCollider.height = 1.35f;
                 Material stemMat = AssetDatabase.LoadAssetAtPath<Material>(StemMaterialPath);
                 Material leafMat = AssetDatabase.LoadAssetAtPath<Material>(LeafMaterialPath);
                 Material petalMat = AssetDatabase.LoadAssetAtPath<Material>(PetalMaterialPath);
@@ -436,6 +466,56 @@ namespace VirtualPlantCaretaker.Geometry.Editor
                                 {
                                     rowPass = false;
                                     rowNotes.Add($"Invalid CanopyTopLocal {plantMesh.CanopyTopLocal}");
+                                }
+
+                                // Verify wind-padded GPU render bounds >= exact CanopyBoundsLocal + 0.25m in X/Z
+                                if (mesh.bounds.size.x < lb.size.x + 0.25f || mesh.bounds.size.z < lb.size.z + 0.25f)
+                                {
+                                    rowPass = false;
+                                    rowNotes.Add($"Wind render bounds not padded (mesh.size.x={mesh.bounds.size.x:F3}, canopy.size.x={lb.size.x:F3})");
+                                }
+
+                                // Verify outer foliage clears M3 pot-rim rings (y >= 0.055m for r > 0.28m) under Wilting/Dormant droop
+                                bool checkDroopClearance = st.state == PlantState.Wilting || st.state == PlantState.Dormant;
+                                if (checkDroopClearance)
+                                {
+                                    float minOuterY = float.MaxValue;
+                                    for (int v = 0; v < vCount; v++)
+                                    {
+                                        float rSq = vertsBuf[v].x * vertsBuf[v].x + vertsBuf[v].z * vertsBuf[v].z;
+                                        if (rSq > 0.28f * 0.28f && vertsBuf[v].y < minOuterY)
+                                        {
+                                            minOuterY = vertsBuf[v].y;
+                                        }
+                                    }
+
+                                    if (minOuterY < 0.055f)
+                                    {
+                                        rowPass = false;
+                                        rowNotes.Add($"Outer foliage clipped pot-rim clearance (minOuterY={minOuterY:F4} < 0.055)");
+                                    }
+                                }
+
+                                // Verify smart CapsuleCollider sync on representative extremes
+                                if (lod == 0 && sp.species == PlantSpeciesArchetype.SunburstHerb && st.state == PlantState.Blooming)
+                                {
+                                    if (capCollider.radius < 0.65f || capCollider.radius > 0.75f)
+                                    {
+                                        rowPass = false;
+                                        rowNotes.Add($"Blooming Herb CapsuleCollider radius={capCollider.radius:F3} out of [0.65, 0.75]");
+                                    }
+                                }
+
+                                if (lod == 0 && sp.species == PlantSpeciesArchetype.DesertSucculent && st.state == PlantState.Seedling)
+                                {
+                                    Physics.SyncTransforms();
+                                    Vector3 aimWorld = tempRoot.transform.TransformPoint(new Vector3(0f, 0.55f, 0f));
+                                    Vector3 closest = capCollider.ClosestPoint(aimWorld);
+                                    if ((closest - aimWorld).sqrMagnitude > 1e-4f)
+                                    {
+                                        rowPass = false;
+                                        rowNotes.Add($"Succulent Seedling CapsuleCollider misses M3/M5 aim (0,0.55,0), dist={Vector3.Distance(closest, aimWorld):F4}");
+                                    }
                                 }
 
                                 // Check vertices, normals, and UV3.x wind weight range
@@ -726,15 +806,23 @@ namespace VirtualPlantCaretaker.Geometry.Editor
                 {
                     PlantSimulation cloneSim = smokeClone.GetComponent<PlantSimulation>();
                     ProceduralPlantMesh cloneMesh = smokeClone.GetComponent<ProceduralPlantMesh>();
-                    PlantVisualController cloneVisual = smokeClone.AddComponent<PlantVisualController>();
-
-                    Material stemMat = AssetDatabase.LoadAssetAtPath<Material>(StemMaterialPath);
-                    Material leafMat = AssetDatabase.LoadAssetAtPath<Material>(LeafMaterialPath);
-                    Material petalMat = AssetDatabase.LoadAssetAtPath<Material>(PetalMaterialPath);
+                    PlantVisualController cloneVisual = cloneMesh.EnsureVisualControllerForRuntime();
 
                     cloneMesh.SetSimulation(cloneSim);
                     cloneVisual.ConfigureLinks(cloneSim, cloneMesh);
-                    cloneVisual.ApplyFoliageShaderMaterials(stemMat, leafMat, petalMat);
+                    bool matsApplied = cloneVisual.EnsureFoliageMaterialsApplied();
+                    if (!matsApplied)
+                    {
+                        failures.Add("Suite 4: Auto-provisioned PlantVisualController failed to bind FoliageWindURP materials.");
+                    }
+
+                    MeshRenderer cloneMr = smokeClone.GetComponent<MeshRenderer>();
+                    if (cloneMr == null || cloneMr.sharedMaterials == null || cloneMr.sharedMaterials.Length < 3
+                        || cloneMr.sharedMaterials[1] == null || cloneMr.sharedMaterials[1].shader == null
+                        || cloneMr.sharedMaterials[1].shader.name != ExpectedShaderName)
+                    {
+                        failures.Add("Suite 4: Auto-provisioned PlantVisualController did not assign FoliageWindLit on leaf submesh.");
+                    }
 
                     PlantSpeciesArchetype[] species =
                     {
@@ -963,6 +1051,20 @@ namespace VirtualPlantCaretaker.Geometry.Editor
             return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
                 && !float.IsNaN(v.y) && !float.IsInfinity(v.y)
                 && !float.IsNaN(v.z) && !float.IsInfinity(v.z);
+        }
+
+        private static int CountOccurrences(string source, string token)
+        {
+            if (string.IsNullOrEmpty(source) || string.IsNullOrEmpty(token)) return 0;
+            int count = 0;
+            int idx = 0;
+            while ((idx = source.IndexOf(token, idx, StringComparison.Ordinal)) >= 0)
+            {
+                count++;
+                idx += token.Length;
+            }
+
+            return count;
         }
 
         private static void EnsureAssetFolder(string folderPath)

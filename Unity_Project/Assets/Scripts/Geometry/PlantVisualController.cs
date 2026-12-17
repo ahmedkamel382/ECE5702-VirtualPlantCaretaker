@@ -244,6 +244,30 @@ namespace VirtualPlantCaretaker.Geometry
         }
 
         /// <summary>
+        /// Convenience 1-line adapter for M3/M5 event wiring (e.g. <c>GardenInteractionController.OnCareFeedbackTriggered</c>).
+        /// Accepts either a world-space direction vector or a world-space hit point and converts it into a
+        /// clean decaying foliage rustle impulse.
+        /// </summary>
+        public void HandleExternalCareImpulse(Vector3 worldHitOrDir, float intensity = 0.75f)
+        {
+            Vector3 pushDir = worldHitOrDir;
+            if (pushDir.sqrMagnitude > 1.25f)
+            {
+                // Treat as a world hit point; push canopy gently away from impact point + slight downward dip
+                Vector3 fromHit = (transform.position + Vector3.up * 0.45f) - worldHitOrDir;
+                pushDir = fromHit.sqrMagnitude > 1e-4f
+                    ? (fromHit.normalized + Vector3.down * 0.25f).normalized
+                    : new Vector3(0.2f, -0.35f, 0.92f).normalized;
+            }
+            else if (pushDir.sqrMagnitude < 1e-5f)
+            {
+                pushDir = new Vector3(0.2f, -0.35f, 0.92f).normalized;
+            }
+
+            TriggerCareImpulse(intensity, pushDir);
+        }
+
+        /// <summary>
         /// Binds custom URP foliage materials onto submeshes 0 (Stem), 1 (Leaves), and 2 (Petals).
         /// Clears stale per-submesh property blocks so renderer-level shader uniforms apply cleanly to all 3 submeshes.
         /// </summary>
@@ -272,6 +296,7 @@ namespace VirtualPlantCaretaker.Geometry
 
         /// <summary>
         /// Auto-provisions runtime <c>FoliageWindURP</c> materials if explicit Inspector assets are unassigned.
+        /// Safe to call repeatedly without leaking runtime material instances.
         /// </summary>
         public bool EnsureFoliageMaterialsApplied()
         {
@@ -284,6 +309,17 @@ namespace VirtualPlantCaretaker.Geometry
             if (stemFoliageMaterial != null && leafFoliageMaterial != null && petalFoliageMaterial != null)
             {
                 ApplyFoliageShaderMaterials(stemFoliageMaterial, leafFoliageMaterial, petalFoliageMaterial);
+                return true;
+            }
+
+            // Already bound with 3 valid FoliageWindLit materials -> just refresh uniforms without allocating new mats
+            Material[] currentMats = meshRenderer.sharedMaterials;
+            if (currentMats != null && currentMats.Length >= 3
+                && currentMats[0] != null && currentMats[0].shader != null && currentMats[0].shader.name == FoliageShaderName
+                && currentMats[1] != null && currentMats[1].shader != null && currentMats[1].shader.name == FoliageShaderName
+                && currentMats[2] != null && currentMats[2].shader != null && currentMats[2].shader.name == FoliageShaderName)
+            {
+                PushShaderUniforms();
                 return true;
             }
 

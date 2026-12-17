@@ -153,7 +153,7 @@ Shader "VirtualPlantCaretaker/URP/FoliageWindLit"
             Name "UniversalForward"
             Tags { "LightMode" = "UniversalForward" }
 
-            Cull Off
+            Cull Back
             ZWrite On
             ZTest LEqual
 
@@ -165,6 +165,7 @@ Shader "VirtualPlantCaretaker/URP/FoliageWindLit"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fog
 
@@ -248,12 +249,16 @@ Shader "VirtualPlantCaretaker/URP/FoliageWindLit"
                 return (diffuse + specular + subsurface) * radiance;
             }
 
-            half4 FoliageForwardFrag(Varyings IN, FRONT_FACE_TYPE isFrontFace : FRONT_FACE_SEMANTIC) : SV_Target
+            half4 FoliageForwardFrag(Varyings IN) : SV_Target
             {
                 half3 normalWS = NormalizeNormalPerPixel(IN.normalWS);
-                normalWS = IS_FRONT_VFACE(isFrontFace, normalWS, -normalWS);
-
                 half3 viewDirWS = GetWorldSpaceNormalizeViewDir(IN.positionWS);
+
+                InputData inputData = (InputData)0;
+                inputData.positionWS = IN.positionWS;
+                inputData.normalWS = normalWS;
+                inputData.viewDirectionWS = viewDirWS;
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(IN.positionCS);
 
                 half3 vertexTint = lerp(half3(1.0h, 1.0h, 1.0h), IN.color.rgb, _VertexColorStrength);
                 half3 albedo = _BaseColor.rgb * vertexTint;
@@ -268,7 +273,7 @@ Shader "VirtualPlantCaretaker/URP/FoliageWindLit"
                     float4 shadowCoord = TransformWorldToShadowCoord(IN.positionWS);
                 #endif
 
-                Light mainLight = GetMainLight(shadowCoord);
+                Light mainLight = GetMainLight(shadowCoord, true, false);
                 half3 directLighting = EvaluateBotanicalLight(
                     mainLight,
                     albedo,
@@ -280,10 +285,28 @@ Shader "VirtualPlantCaretaker/URP/FoliageWindLit"
                     translucencyMask);
 
                 #if defined(_ADDITIONAL_LIGHTS)
-                    uint additionalLightsCount = GetAdditionalLightsCount();
-                    for (uint lightIdx = 0u; lightIdx < additionalLightsCount; ++lightIdx)
+                    uint pixelLightCount = GetAdditionalLightsCount();
+
+                    #if USE_CLUSTER_LIGHT_LOOP
+                    [loop] for (uint dirLightIdx = 0u; dirLightIdx < min(URP_FP_DIRECTIONAL_LIGHTS_COUNT, MAX_VISIBLE_LIGHTS); ++dirLightIdx)
                     {
-                        Light addLight = GetAdditionalLight(lightIdx, IN.positionWS, half4(1, 1, 1, 1));
+                        uint lightIndex = dirLightIdx;
+                        CLUSTER_LIGHT_LOOP_SUBTRACTIVE_LIGHT_CHECK
+                        Light addDirLight = GetAdditionalLight(lightIndex, inputData.positionWS, half4(1, 1, 1, 1), true);
+                        directLighting += EvaluateBotanicalLight(
+                            addDirLight,
+                            albedo,
+                            normalWS,
+                            viewDirWS,
+                            effectiveSmoothness,
+                            _Metallic,
+                            _SubsurfaceColor.rgb,
+                            translucencyMask);
+                    }
+                    #endif
+
+                    LIGHT_LOOP_BEGIN(pixelLightCount)
+                        Light addLight = GetAdditionalLight(lightIndex, inputData.positionWS, half4(1, 1, 1, 1), true);
                         directLighting += EvaluateBotanicalLight(
                             addLight,
                             albedo,
@@ -293,7 +316,7 @@ Shader "VirtualPlantCaretaker/URP/FoliageWindLit"
                             _Metallic,
                             _SubsurfaceColor.rgb,
                             translucencyMask);
-                    }
+                    LIGHT_LOOP_END
                 #endif
 
                 // Spherical-harmonics ambient illumination
@@ -317,7 +340,7 @@ Shader "VirtualPlantCaretaker/URP/FoliageWindLit"
             ZWrite On
             ZTest LEqual
             ColorMask 0
-            Cull Off
+            Cull Back
 
             HLSLPROGRAM
             #pragma target 3.0
@@ -387,7 +410,7 @@ Shader "VirtualPlantCaretaker/URP/FoliageWindLit"
 
             ZWrite On
             ColorMask R
-            Cull Off
+            Cull Back
 
             HLSLPROGRAM
             #pragma target 3.0
@@ -432,7 +455,7 @@ Shader "VirtualPlantCaretaker/URP/FoliageWindLit"
             Tags { "LightMode" = "DepthNormals" }
 
             ZWrite On
-            Cull Off
+            Cull Back
 
             HLSLPROGRAM
             #pragma target 3.0
@@ -465,10 +488,9 @@ Shader "VirtualPlantCaretaker/URP/FoliageWindLit"
                 return OUT;
             }
 
-            half4 FoliageDepthNormalsFrag(DepthNormalsVaryings IN, FRONT_FACE_TYPE isFrontFace : FRONT_FACE_SEMANTIC) : SV_Target
+            half4 FoliageDepthNormalsFrag(DepthNormalsVaryings IN) : SV_Target
             {
                 half3 normalWS = NormalizeNormalPerPixel(IN.normalWS);
-                normalWS = IS_FRONT_VFACE(isFrontFace, normalWS, -normalWS);
                 #if defined(_GBUFFER_NORMALS_OCT)
                     float2 octNormalWS = PackNormalOctQuadEncode(normalWS);
                     float2 remappedOctNormalWS = saturate(octNormalWS * 0.5 + 0.5);
