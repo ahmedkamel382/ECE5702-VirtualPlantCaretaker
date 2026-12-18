@@ -38,6 +38,7 @@ namespace VirtualPlantCaretaker.Simulation.EditorTools
             TestHysteresis(herb);
             TestCare(herb);
             TestPhototropism(herb);
+            TestSaveLoad(herb);
 
             report.AppendLine($"RESULT: {passed} passed, {failed} failed");
             if (failed == 0) Debug.Log(report.ToString());
@@ -194,6 +195,61 @@ namespace VirtualPlantCaretaker.Simulation.EditorTools
             Check("DominantLightDir (sun + lamp)", Mathf.Abs(d.x) < 0.01f && d.y > 0.99f,
                 $"dir=({d.x:F2}, {d.y:F2}, {d.z:F2}), targetLight={sim.TargetExternalLight:F2}");
             Object.DestroyImmediate(go);
+        }
+
+        private void TestSaveLoad(PlantConfig cfg)
+        {
+            string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "m1_selftest_save.json");
+
+            // Plant A: run it, care for it, give it an off-center light.
+            PlantSimulation a = Make(cfg, out GameObject goA);
+            a.ConfigureScenarioState(0.20f, 0.7f, 0.6f, 0.85f, 0.30f);
+            a.SetExternalLight(0.7f);
+            for (int i = 0; i < 120; i++)
+            {
+                a.StepSimulation(1f);
+                if (i % 30 == 0) a.ApplyWater(0.5f);
+            }
+            a.SetLightSources(0.8f, new Vector3(1f, 1f, 0f), 0.2f, new Vector3(-1f, 1f, 0f));
+
+            PlantStateSnapshot before = a.GetSnapshot();
+            int logBefore = a.TransitionLog.Count;
+            Vector3 dirBefore = a.DominantLightDir;
+            float targetBefore = a.TargetExternalLight;
+
+            bool saved = PlantSaveSystem.Save(new[] { a }, 13.5f, path);
+
+            // Plant B: fresh plant that starts from different values.
+            PlantSimulation b = Make(cfg, out GameObject goB);
+            bool loaded = PlantSaveSystem.TryLoad(new[] { b }, out float hour, path);
+            PlantStateSnapshot after = b.GetSnapshot();
+
+            const float tol = 0.001f;
+            bool valuesMatch =
+                Mathf.Abs(before.moisture - after.moisture) < tol &&
+                Mathf.Abs(before.light - after.light) < tol &&
+                Mathf.Abs(before.nutrients - after.nutrients) < tol &&
+                Mathf.Abs(before.health - after.health) < tol &&
+                Mathf.Abs(before.growth - after.growth) < tol &&
+                Mathf.Abs(before.simulationTime - after.simulationTime) < tol;
+
+            bool stageMatch = before.state == after.state && a.CurrentState == b.CurrentState;
+            bool logMatch = b.TransitionLog.Count == logBefore;
+            bool lightMatch = Vector3.Distance(dirBefore, b.DominantLightDir) < tol &&
+                              Mathf.Abs(targetBefore - b.TargetExternalLight) < tol;
+            bool clockMatch = Mathf.Abs(hour - 13.5f) < tol;
+
+            b.StepSimulation(1f);
+            bool stillRuns = InRange(b);
+
+            Check("Save/load round-trip (JSON)",
+                saved && loaded && valuesMatch && stageMatch && logMatch && lightMatch && clockMatch && stillRuns,
+                $"saved={saved} loaded={loaded} values={valuesMatch} stage={stageMatch}({b.CurrentState}) " +
+                $"log={logMatch}({logBefore}) light={lightMatch} clock={clockMatch} runs={stillRuns}");
+
+            Object.DestroyImmediate(goA);
+            Object.DestroyImmediate(goB);
+            if (System.IO.File.Exists(path)) System.IO.File.Delete(path);
         }
     }
 }

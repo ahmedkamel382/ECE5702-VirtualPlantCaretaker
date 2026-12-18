@@ -156,6 +156,9 @@ namespace VirtualPlantCaretaker.Simulation
         public bool IsScorching => config != null && scorchTimer >= config.lightScorchDelaySeconds
                                    && lightExposure > config.lightScorchThreshold;
 
+        /// <summary>Remaining scorch timer (simulated seconds), exposed for the save system.</summary>
+        public float ScorchTimer => scorchTimer;
+
         public IReadOnlyList<StateTransitionRecord> TransitionLog => Machine.History;
         public IReadOnlyList<StateTransitionRecord> TransitionHistory => Machine.History;
         public string ActiveModelName => useBaselineMode && baselineModel != null
@@ -404,6 +407,37 @@ namespace VirtualPlantCaretaker.Simulation
                 beneficial = beneficial,
                 magnitude = magnitude
             });
+        }
+
+        /// <summary>
+        /// Restores a previously saved state (used by PlantSaveSystem).
+        /// Public API only, so no other class needs to touch private fields.
+        /// </summary>
+        public void RestoreState(
+            PlantStateSnapshot snapshot,
+            float savedScorchTimer,
+            float savedTargetLight,
+            Vector3 savedLightDir,
+            IEnumerable<StateTransitionRecord> savedHistory)
+        {
+            EnsureConfig();
+            simulationTime = Mathf.Max(0f, snapshot.simulationTime);
+            moisture = Mathf.Clamp01(snapshot.moisture);
+            lightExposure = Mathf.Clamp01(snapshot.light);
+            nutrients = Mathf.Clamp01(snapshot.nutrients);
+            health = Mathf.Clamp01(snapshot.health);
+            growth = Mathf.Clamp(snapshot.growth, 0f, config.maxGrowth);
+            targetExternalLight = Mathf.Clamp01(savedTargetLight);
+            scorchTimer = Mathf.Max(0f, savedScorchTimer);
+
+            if (savedLightDir.sqrMagnitude > 1e-6f)
+            {
+                dominantLightDir = savedLightDir.normalized;
+            }
+
+            Machine.Restore(snapshot.state, savedHistory);
+            currentState = Machine.Current;
+            OnSimulationTicked?.Invoke(GetSnapshot());
         }
 
         public PlantStateSnapshot GetSnapshot()
