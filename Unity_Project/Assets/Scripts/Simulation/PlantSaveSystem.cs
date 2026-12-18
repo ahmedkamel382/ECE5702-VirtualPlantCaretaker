@@ -148,13 +148,18 @@ namespace VirtualPlantCaretaker.Simulation
             }
         }
 
-        /// <summary>Applies a save object to live plants. Matches by GameObject name, then by index.</summary>
+        /// <summary>
+        /// Applies a save object to live plants. Each saved entry is used at most once, so two plants
+        /// that share a GameObject name never load the same entry.
+        /// </summary>
         public static void Apply(PlantSaveData data, IReadOnlyList<PlantSimulation> plants)
         {
             if (data == null || plants == null)
             {
                 return;
             }
+
+            bool[] used = new bool[data.plants.Count];
 
             for (int i = 0; i < plants.Count; i++)
             {
@@ -164,7 +169,7 @@ namespace VirtualPlantCaretaker.Simulation
                     continue;
                 }
 
-                PlantSaveEntry e = FindEntry(data, p.gameObject.name, i);
+                PlantSaveEntry e = FindEntry(data, p.gameObject.name, i, used);
                 if (e == null)
                 {
                     continue;
@@ -183,17 +188,37 @@ namespace VirtualPlantCaretaker.Simulation
             }
         }
 
-        private static PlantSaveEntry FindEntry(PlantSaveData data, string id, int index)
+        /// <summary>
+        /// Finds an unused entry: same plantId first, then the unused entry at the same index,
+        /// then the first unused entry. Marks the chosen entry as used.
+        /// </summary>
+        private static PlantSaveEntry FindEntry(PlantSaveData data, string id, int index, bool[] used)
         {
-            for (int i = 0; i < data.plants.Count; i++)
+            for (int j = 0; j < data.plants.Count; j++)
             {
-                if (data.plants[i].plantId == id)
+                if (!used[j] && data.plants[j].plantId == id)
                 {
-                    return data.plants[i];
+                    used[j] = true;
+                    return data.plants[j];
                 }
             }
 
-            return index < data.plants.Count ? data.plants[index] : null;
+            if (index >= 0 && index < data.plants.Count && !used[index])
+            {
+                used[index] = true;
+                return data.plants[index];
+            }
+
+            for (int j = 0; j < data.plants.Count; j++)
+            {
+                if (!used[j])
+                {
+                    used[j] = true;
+                    return data.plants[j];
+                }
+            }
+
+            return null;
         }
     }
 }

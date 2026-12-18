@@ -16,6 +16,17 @@ namespace VirtualPlantCaretaker.Simulation.EditorTools
             new PlantSimulationSelfTest().RunAll();
         }
 
+        /// <summary>Batch-mode entry point: exits with code 1 if any check fails (for CI).</summary>
+        public static void RunBatch()
+        {
+            PlantSimulationSelfTest test = new PlantSimulationSelfTest();
+            test.RunAll();
+            if (test.failed > 0)
+            {
+                EditorApplication.Exit(1);
+            }
+        }
+
         private void RunAll()
         {
             passed = 0;
@@ -28,6 +39,7 @@ namespace VirtualPlantCaretaker.Simulation.EditorTools
             if (herb == null || succ == null || orchid == null)
             {
                 Debug.LogError("Species configs missing. Run Tools > Virtual Plant Caretaker > M1 > Create Species Configs first.");
+                failed++;
                 return;
             }
 
@@ -89,8 +101,11 @@ namespace VirtualPlantCaretaker.Simulation.EditorTools
 
         private void TestIntegrators(PlantConfig cfg)
         {
+            const int steps = 300;
             float[] finalG = new float[2];
             float[] finalH = new float[2];
+            float[][] trajG = { new float[steps], new float[steps] };
+            float[][] trajH = { new float[steps], new float[steps] };
             bool stable = true;
 
             for (int m = 0; m < 2; m++)
@@ -99,22 +114,33 @@ namespace VirtualPlantCaretaker.Simulation.EditorTools
                 sim.SetIntegrationMethod(m == 0 ? IntegrationMethod.Euler : IntegrationMethod.RK4);
                 sim.ConfigureScenarioState(0.58f, 0.65f, 0.62f, 0.85f, 0.08f);
                 sim.SetExternalLight(0.7f);
-                for (int i = 0; i < 300; i++)
+                for (int i = 0; i < steps; i++)
                 {
                     sim.StepSimulation(1f); // 1 s of real time at 60x = 20 sub-steps
                     if (i % 30 == 0) sim.ApplyWater(0.5f);
                     if (i % 60 == 0) sim.ApplyFertilizer(0.5f);
                     if (!InRange(sim)) stable = false;
+                    trajG[m][i] = sim.Growth;
+                    trajH[m][i] = sim.Health;
                 }
                 finalG[m] = sim.Growth;
                 finalH[m] = sim.Health;
                 Object.DestroyImmediate(go);
             }
 
+            // Full-trajectory SSE between Euler and RK4 (Lectures 1 and 7).
+            float sse = 0f;
+            for (int t = 0; t < steps; t++)
+            {
+                float dh = trajH[0][t] - trajH[1][t];
+                float dg = trajG[0][t] - trajG[1][t];
+                sse += dh * dh + dg * dg;
+            }
+
             float dG = Mathf.Abs(finalG[0] - finalG[1]);
             float dH = Mathf.Abs(finalH[0] - finalH[1]);
             Check("Euler/RK4 stable at 60x", stable && dG < 0.05f,
-                $"Euler G={finalG[0]:F4} H={finalH[0]:F3} | RK4 G={finalG[1]:F4} H={finalH[1]:F3} | |dG|={dG:F5} |dH|={dH:F5}");
+                $"Euler G={finalG[0]:F4} H={finalH[0]:F3} | RK4 G={finalG[1]:F4} H={finalH[1]:F3} | |dG|={dG:F5} |dH|={dH:F5} | SSE(Euler vs RK4)={sse:F5}");
         }
 
         private void TestDrought(PlantConfig cfg)
