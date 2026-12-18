@@ -4,12 +4,17 @@ namespace VirtualPlantCaretaker.Simulation
 {
     /// <summary>
     /// ScriptableObject defining biological parameters, optimal environmental bands,
-    /// FSM thresholds, care deltas, and simulation time-scale presets.
-    /// Owned by Member 1 (Plant Biology &amp; Environment Model).
+    /// FSM thresholds, care deltas, species traits, and time-scale presets.
+    /// Owned by Member 1 (Plant Physiology Engine).
     /// </summary>
     [CreateAssetMenu(fileName = "DefaultPlantConfig", menuName = "Virtual Plant Caretaker/Plant Config")]
     public class PlantConfig : ScriptableObject
     {
+        [Header("Species Identity")]
+        public string speciesName = "Sunburst Herb";
+        [Tooltip("Must match Member 2's PlantSpeciesArchetype: SunburstHerb, DesertSucculent or ShadeOrchid.")]
+        public string speciesArchetype = "SunburstHerb";
+
         [Header("Initial Conditions")]
         [Range(0f, 1f)] public float initialMoisture = 0.58f;
         [Range(0f, 1f)] public float initialLight = 0.65f;
@@ -45,6 +50,13 @@ namespace VirtualPlantCaretaker.Simulation
         [Min(0f)] public float lowLightDecayMultiplier = 0.95f;
         [Min(0f)] public float lowNutrientDecayMultiplier = 0.80f;
 
+        [Header("Light Scorch (set threshold above 1 to disable)")]
+        [Tooltip("Light level above which leaves start to scorch if it persists.")]
+        [Min(0f)] public float lightScorchThreshold = 1.5f;
+        [Tooltip("Simulated seconds light must stay above the threshold before scorching starts.")]
+        [Min(0f)] public float lightScorchDelaySeconds = 6f;
+        [Min(0f)] public float lightScorchDecayMultiplier = 1.2f;
+
         [Header("Optimal Environmental Bands")]
         [Range(0f, 1f)] public float moistureOptimalMin = 0.35f;
         [Range(0f, 1f)] public float moistureOptimalMax = 0.75f;
@@ -69,18 +81,22 @@ namespace VirtualPlantCaretaker.Simulation
         [Range(0f, 1f)] public float recoveryHealthThreshold = 0.50f;
         [Range(0f, 1f)] public float dormantHealthThreshold = 0.16f;
 
+        [Tooltip("Hysteresis margin (+/-) applied to FSM thresholds to stop rapid state flicker.")]
+        [Range(0f, 0.1f)] public float stateHysteresis = 0.03f;
+
         [Header("Care Action Impulses")]
         [Range(0.01f, 0.6f)] public float waterMoistureDelta = 0.26f;
         [Range(0.01f, 0.6f)] public float fertilizeNutrientDelta = 0.28f;
         [Range(0.01f, 0.4f)] public float pruneHealthDelta = 0.12f;
         [Range(0f, 0.25f)] public float pruneOverwaterRelief = 0.08f;
 
+        [Header("Numerical Integration")]
+        [Tooltip("Maximum sub-step (simulated seconds) so 1x, 10x and 60x stay numerically stable.")]
+        [Range(0.005f, 0.25f)] public float maxSubStep = 0.05f;
+
         [Header("Simulation Time-Scale Multipliers")]
         public float[] timeScalePresets = { 1f, 10f, 60f };
 
-        /// <summary>
-        /// Creates an in-memory default configuration when no asset is assigned.
-        /// </summary>
         public static PlantConfig CreateRuntimeDefault()
         {
             PlantConfig cfg = CreateInstance<PlantConfig>();
@@ -89,8 +105,7 @@ namespace VirtualPlantCaretaker.Simulation
         }
 
         /// <summary>
-        /// Smooth trapezoidal suitability function returning 1 inside [optMin, optMax]
-        /// and tapering smoothly to 0 outside the optimal band.
+        /// Smooth trapezoidal suitability: 1 inside [optMin, optMax], linear decay outside.
         /// </summary>
         public static float EvaluateBandSuitability(float value, float optMin, float optMax, float margin = 0.25f)
         {
