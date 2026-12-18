@@ -827,6 +827,7 @@ namespace VirtualPlantCaretaker.Environment
             }
 
             soilMpb ??= new MaterialPropertyBlock();
+            soilRenderer.GetPropertyBlock(soilMpb);
             Color drySoil = new Color(0.49f, 0.37f, 0.25f);
             Color wetSoil = new Color(0.18f, 0.12f, 0.08f);
             Color current = Color.Lerp(drySoil, wetSoil, Mathf.Clamp01(plant.Moisture));

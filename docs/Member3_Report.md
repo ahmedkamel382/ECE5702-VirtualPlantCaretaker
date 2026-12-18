@@ -353,6 +353,12 @@ Covered `T1–T15`, `N1–N7`, `U1–U2` scenarios (multi-plant registry, raycas
 
 ---
 
+## 7. AI-Assisted Development Disclosure
+
+AI coding assistance was used for drafting and refactoring Member 3's C# scripts and report text, as disclosed under the project's Section 08 documentation requirements. All generated code, prefabs/materials/textures, and quantitative results in this report were reviewed, executed, and verified by the author inside Unity `6000.7.0f1` (0 C# errors/warnings, `InteractionPrefabBuilder.ValidatePrefabs` PASS 6/6, edit-mode interaction tests, and Play-mode smoke test); no metrics were fabricated and no teammate-owned files or `MainGarden.unity` were modified.
+
+---
+
 ## Appendix A — PR Handoff Notes for Teammates
 
 ### For Member 5 (`GardenSceneBuilder.cs`, `GardenHUD.cs`, `BenchmarkRunner.cs`)
