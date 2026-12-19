@@ -119,8 +119,8 @@ try {
     $ranBenchmarkViaM2 = $false
 
     if ($hasM1SelfTest) {
-        Write-Host "  -> Running M1 PlantSimulationSelfTest.Run..."
-        $m1Run = Invoke-UnityBatch -LogName "ci_m1_selftest.log" -ExecuteMethod "VirtualPlantCaretaker.Simulation.EditorTools.PlantSimulationSelfTest.Run"
+        Write-Host "  -> Running M1 PlantSimulationSelfTest.RunBatch..."
+        $m1Run = Invoke-UnityBatch -LogName "ci_m1_selftest.log" -ExecuteMethod "VirtualPlantCaretaker.Simulation.EditorTools.PlantSimulationSelfTest.RunBatch"
         $m1HasPass = [bool](Select-String -Path $m1Run.LogFile -Pattern "RESULT: \d+ passed, 0 failed")
         $m1Ok = ($m1Run.ExitCode -eq 0) -and ($m1Run.Issues.Count -eq 0) -and $m1HasPass
         Add-GateResult -Gate "M1 PlantSimulationSelfTest" -Passed $m1Ok -Detail ("Exit=$($m1Run.ExitCode), ZeroFailures=$m1HasPass")
