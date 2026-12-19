@@ -66,14 +66,18 @@ namespace VirtualPlantCaretaker.Evaluation
                 return CaptureSnapshot(false, false);
             }
 
-            // Upgrade legacy capped cylinder pot on untouched tracked MainGarden.unity to genuine
-            // open terracotta planter with recessed soil (idempotent, Play-Mode only, zero scene mutation)
-            OpenPotPresentation.UpgradeLegacyMainGardenPotAtRuntime();
+            // Upgrade legacy capped cylinder pot ONLY on untouched legacy single-plant MainGarden.unity
+            // (when the 3-plant GreenhouseEnvironmentRig scene has NOT already built open pots).
+            if (UnityEngine.Object.FindObjectsByType<OpenPotRuntimeMeshBinder>().Length == 0)
+            {
+                OpenPotPresentation.UpgradeLegacyMainGardenPotAtRuntime();
+            }
 
             ProceduralPlantMesh mesh = UnityEngine.Object.FindAnyObjectByType<ProceduralPlantMesh>();
             DayNightCycle dayNight = UnityEngine.Object.FindAnyObjectByType<DayNightCycle>();
             GardenInteractionController interaction = UnityEngine.Object.FindAnyObjectByType<GardenInteractionController>();
             GardenAudioManager audio = UnityEngine.Object.FindAnyObjectByType<GardenAudioManager>();
+            BenchmarkRunner bench = UnityEngine.Object.FindAnyObjectByType<BenchmarkRunner>();
             Camera mainCam = Camera.main != null ? Camera.main : UnityEngine.Object.FindAnyObjectByType<Camera>();
 
             RuntimeProfiler profiler = UnityEngine.Object.FindAnyObjectByType<RuntimeProfiler>();
@@ -109,6 +113,12 @@ namespace VirtualPlantCaretaker.Evaluation
             if (profiler != null)
             {
                 profiler.ConfigureLinks(sim, mesh, mainCam);
+                profiler.RegisterLodAdapter(new Member2LodAdapter());
+            }
+
+            if (bench != null && interaction != null)
+            {
+                bench.RegisterInteractionAdapter(new Member3InteractionAdapter(interaction, mainCam));
             }
 
             if (split != null)
@@ -120,6 +130,36 @@ namespace VirtualPlantCaretaker.Evaluation
             if (hud != null)
             {
                 hud.ConfigureExtendedLinks(profiler, split);
+            }
+
+            // In a multi-species greenhouse, boot CameraOrbitController cleanly into symmetrical
+            // Overview mode framing all plants AND their open terracotta pots unobstructed between HUD panels.
+            PlantSimulation[] allSims = UnityEngine.Object.FindObjectsByType<PlantSimulation>();
+            if (allSims.Length >= 2 && interaction != null && interaction.OrbitController != null)
+            {
+                CameraOrbitController orbit = interaction.OrbitController;
+                var overviewTargets = new System.Collections.Generic.List<Transform>(allSims.Length * 2);
+                for (int i = 0; i < allSims.Length; i++)
+                {
+                    if (allSims[i] != null) overviewTargets.Add(allSims[i].transform);
+                }
+                OpenPotRuntimeMeshBinder[] potBinders = UnityEngine.Object.FindObjectsByType<OpenPotRuntimeMeshBinder>();
+                for (int i = 0; i < potBinders.Length; i++)
+                {
+                    Transform pRoot = potBinders[i] != null && potBinders[i].transform.parent != null
+                        ? potBinders[i].transform.parent
+                        : null;
+                    if (pRoot != null && !overviewTargets.Contains(pRoot))
+                    {
+                        overviewTargets.Add(pRoot);
+                    }
+                }
+
+                Transform centerTarget = interaction.SelectedPlant != null ? interaction.SelectedPlant.transform : sim.transform;
+                orbit.SetOverviewTargets(overviewTargets);
+                orbit.Configure(mainCam, centerTarget, yawDegrees: 0f, pitchDegrees: 18f, initialDistance: 2.55f, minDistanceOverride: 1.6f, maxDistanceOverride: 8.0f);
+                orbit.SetMode(CameraViewMode.Overview);
+                orbit.SnapImmediate();
             }
 
             return CaptureSnapshot(createdProfiler, createdSplit);

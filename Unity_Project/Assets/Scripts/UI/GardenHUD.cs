@@ -136,6 +136,10 @@ namespace VirtualPlantCaretaker.UI
         private Image proposedBtnBg, baselineBtnBg, splitBtnBg;
         private Text splitBtnText;
 
+        private Button weatherBtn, solverBtn, saveBtn, loadBtn, camModeBtn;
+        private Image weatherBtnBg, solverBtnBg, camModeBtnBg;
+        private Text weatherBtnText, solverBtnText, camModeBtnText;
+
         private Button runBenchBtn, runScalingBtn, cancelBenchBtn;
         private Text benchStatusText;
 
@@ -184,8 +188,33 @@ namespace VirtualPlantCaretaker.UI
             RefreshUiNow();
         }
 
+        private void HandlePlantSelected(PlantSimulation selected)
+        {
+            if (selected == null) return;
+            simulation = selected;
+            proceduralMesh = selected.GetComponent<ProceduralPlantMesh>();
+            graphSampleCount = 0;
+            graphWriteIndex = 0;
+            RecordMiniGraphSample();
+            RefreshUiNow();
+        }
+
+        private void HandleInteractionLogged(InteractionEvent evt)
+        {
+            if (!string.IsNullOrEmpty(evt.feedbackMessage))
+            {
+                SetLocalStatus($"{evt.feedbackMessage} ({evt.latencyMs:F2} ms)");
+            }
+            RefreshUiNow();
+        }
+
         private void OnDestroy()
         {
+            if (interactionController != null)
+            {
+                interactionController.OnPlantSelected -= HandlePlantSelected;
+                interactionController.OnInteractionLogged -= HandleInteractionLogged;
+            }
             if (miniGraphTex != null)
             {
                 Destroy(miniGraphTex);
@@ -767,8 +796,10 @@ namespace VirtualPlantCaretaker.UI
             if (simulation != null)
             {
                 string plantName = simulation.gameObject != null ? simulation.gameObject.name : "VirtualPlant";
-                string speciesName = simulation.Config != null ? simulation.Config.name : "DefaultPlantConfig";
-                headerPlantMetaText.text = $"{plantName}  |  {speciesName}  |  t = {simulation.SimulationTime:F1}s";
+                string speciesName = simulation.Config != null && !string.IsNullOrEmpty(simulation.Config.speciesName)
+                    ? simulation.Config.speciesName
+                    : (simulation.Config != null ? simulation.Config.name : "DefaultPlantConfig");
+                headerPlantMetaText.text = $"{plantName} ({speciesName})  |  t = {simulation.SimulationTime:F1}s";
 
                 PlantState st = simulation.CurrentState;
                 headerStateBadgeText.text = st.ToString().ToUpperInvariant();
@@ -793,7 +824,7 @@ namespace VirtualPlantCaretaker.UI
 
             if (dayNightCycle != null)
             {
-                headerClockText.text = $"{dayNightCycle.GetFormattedTime()}  |  Lamp: {(dayNightCycle.GrowLampEnabled ? "ON" : "OFF")}";
+                headerClockText.text = $"{dayNightCycle.GetFormattedTime()} | {dayNightCycle.WeatherMode} | Lamp: {(dayNightCycle.GrowLampEnabled ? "ON" : "OFF")}";
             }
             else
             {
@@ -908,6 +939,21 @@ namespace VirtualPlantCaretaker.UI
 
             bool useBase = simulation != null && simulation.UseBaselineMode;
             proposedBtnBg.color = !splitActive && !useBase ? Hex(0x37, 0xB9, 0x82) : Hex(0x1D, 0x47, 0x3B);
+
+            if (weatherBtnText != null && dayNightCycle != null)
+            {
+                weatherBtnText.text = $"Weather: {dayNightCycle.WeatherMode}";
+            }
+            if (solverBtnText != null && simulation != null)
+            {
+                bool isRk4 = simulation.Integrator == IntegrationMethod.RK4;
+                solverBtnText.text = isRk4 ? "Solver: RK4" : "Solver: Euler";
+                if (solverBtnBg != null) solverBtnBg.color = isRk4 ? Hex(0x37, 0xB9, 0x82) : Hex(0x1D, 0x47, 0x3B);
+            }
+            if (camModeBtnText != null && interactionController != null)
+            {
+                camModeBtnText.text = $"Cam: {interactionController.CameraMode}";
+            }
             baselineBtnBg.color = !splitActive && useBase ? Hex(0xCA, 0x79, 0x53) : Hex(0x1D, 0x47, 0x3B);
             splitBtnBg.color = splitActive ? Hex(0xCA, 0x79, 0x53) : Hex(0x1D, 0x47, 0x3B);
             splitBtnText.text = splitActive ? "Split View (ON)" : "Split View";
@@ -1313,14 +1359,64 @@ namespace VirtualPlantCaretaker.UI
                 RefreshUiNow();
             }, flex: true);
 
-            // Visibly disabled unavailable teammate features with explicit pending explanation
-            Transform rowPending = CreateRow(content, 28f);
-            (Button weatherBtn, _, _) = CreateButton("BtnWeatherNA", rowPending, "Weather (M4)", Hex(0x16, 0x2B, 0x25), 0f, 28f, null, flex: true);
-            weatherBtn.interactable = false;
-            (Button saveBtn, _, _) = CreateButton("BtnSaveNA", rowPending, "Save/Load (M1)", Hex(0x16, 0x2B, 0x25), 0f, 28f, null, flex: true);
-            saveBtn.interactable = false;
-            Text pendingNote = CreateText("PendingNote", content, "Disabled controls unlock automatically after Member 1 & Member 4 integration.", 9, FontStyle.Italic, Hex(0x88, 0xAF, 0x99), TextAnchor.MiddleLeft);
-            pendingNote.gameObject.AddComponent<LayoutElement>().minHeight = 20f;
+            // Integrated M4 Weather, M1 Euler/RK4 Solver, M3 Camera Mode & M1 Save/Load Controls
+            Transform rowEnv = CreateRow(content, 26f);
+            (weatherBtn, weatherBtnBg, weatherBtnText) = CreateButton("BtnWeather", rowEnv, "Weather: Sunny", Hex(0x1D, 0x47, 0x3B), 0f, 26f, () =>
+            {
+                if (dayNightCycle != null)
+                {
+                    WeatherMode next = dayNightCycle.CycleWeatherMode();
+                    SetLocalStatus($"Weather switched to {next} (alpha={DayNightCycle.GetTargetWeatherAlpha(next):F2}).");
+                    RefreshUiNow();
+                }
+            }, flex: true);
+            (solverBtn, solverBtnBg, solverBtnText) = CreateButton("BtnSolver", rowEnv, "Solver: Euler", Hex(0x1D, 0x47, 0x3B), 0f, 26f, () =>
+            {
+                if (simulation != null)
+                {
+                    IntegrationMethod next = simulation.Integrator == IntegrationMethod.Euler ? IntegrationMethod.RK4 : IntegrationMethod.Euler;
+                    foreach (PlantSimulation ps in FindObjectsByType<PlantSimulation>())
+                    {
+                        ps.SetIntegrationMethod(next);
+                    }
+                    SetLocalStatus($"Numerical integrator switched to {next}.");
+                    RefreshUiNow();
+                }
+            }, flex: true);
+
+            Transform rowSaveCam = CreateRow(content, 26f);
+            (saveBtn, _, _) = CreateButton("BtnSave", rowSaveCam, "Save", Hex(0x1D, 0x47, 0x3B), 0f, 26f, () =>
+            {
+                PlantSimulation[] all = FindObjectsByType<PlantSimulation>();
+                float hr = dayNightCycle != null ? dayNightCycle.HourOfDay : 9.5f;
+                bool ok = PlantSaveSystem.Save(all, hr);
+                SetLocalStatus(ok ? $"Saved {all.Length} plant(s) at {hr:F1}h." : "Save failed.");
+                RefreshUiNow();
+            }, flex: true);
+            (loadBtn, _, _) = CreateButton("BtnLoad", rowSaveCam, "Load", Hex(0x1D, 0x47, 0x3B), 0f, 26f, () =>
+            {
+                PlantSimulation[] all = FindObjectsByType<PlantSimulation>();
+                if (PlantSaveSystem.TryLoad(all, out float savedHr))
+                {
+                    dayNightCycle?.ResetClock(savedHr);
+                    foreach (ProceduralPlantMesh pm in FindObjectsByType<ProceduralPlantMesh>()) pm.RebuildMeshNow();
+                    SetLocalStatus($"Loaded {all.Length} plant(s) at {savedHr:F1}h.");
+                }
+                else
+                {
+                    SetLocalStatus("No saved garden state found.");
+                }
+                RefreshUiNow();
+            }, flex: true);
+            (camModeBtn, camModeBtnBg, camModeBtnText) = CreateButton("BtnCamMode", rowSaveCam, "Cam: Overview", Hex(0x1D, 0x47, 0x3B), 0f, 26f, () =>
+            {
+                if (interactionController != null)
+                {
+                    interactionController.ToggleCameraMode();
+                    SetLocalStatus($"Camera mode: {interactionController.CameraMode}.");
+                    RefreshUiNow();
+                }
+            }, flex: true);
 
             // 3. Model & Split-Viewport Comparison
             CreateSectionHeader(content, "MODEL COMPARISON (LECTURE 6 SPLIT)");
@@ -1763,6 +1859,14 @@ namespace VirtualPlantCaretaker.UI
             if (interactionController != null)
             {
                 interactionController.RegisterPointerOverUICheck(IsPointerOverHUD);
+                interactionController.OnPlantSelected -= HandlePlantSelected;
+                interactionController.OnPlantSelected += HandlePlantSelected;
+                interactionController.OnInteractionLogged -= HandleInteractionLogged;
+                interactionController.OnInteractionLogged += HandleInteractionLogged;
+                if (interactionController.SelectedPlant != null)
+                {
+                    HandlePlantSelected(interactionController.SelectedPlant);
+                }
             }
             if (splitViewportController != null)
             {

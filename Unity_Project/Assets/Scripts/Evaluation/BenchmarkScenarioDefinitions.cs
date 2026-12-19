@@ -359,6 +359,11 @@ namespace VirtualPlantCaretaker.Evaluation
         public bool PruneExecuted;
         public bool AllValuesFiniteAndInBounds = true;
         public BenchmarkNumericalErrorMetrics NumericalError;
+        public bool EulerVsRk4Checked;
+        public double EulerComparisonAggregateSse;
+        public double Rk4ComparisonAggregateSse;
+        public double EulerComparisonMaxAbsError;
+        public double Rk4ComparisonMaxAbsError;
         public MatchedControlReference MatchedControl;
         public bool Has120sCheckpoint;
         public float GrowthAt120s;
@@ -709,32 +714,37 @@ namespace VirtualPlantCaretaker.Evaluation
                     }
                 },
 
-                // 08. Accelerated 60x Stability — Proposed (Explicitly marked PARTIAL because Runtime 60x & RK4 are BLOCKED)
+                // 08. Accelerated 60x Stability — Proposed (Integrated M1 Euler vs. RK4 offline solver stability;
+                // real-time Play-Mode Update() 1x vs. 60x stability is executed separately by RuntimeProfiler across all 3 species)
                 new BenchmarkScenarioDefinition
                 {
                     ScenarioId = "08_Accelerated_60x_Stability_Proposed",
                     ScenarioName = "Accelerated_60x_Stability_Proposed",
-                    ScientificObjective = "Offline explicit-Euler step-size sensitivity (dt=0.25s ceiling vs dt=0.05s numerical reference on canonical 2s grid; 91 matched timestamps). Runtime 60x Update() loop & RK4 comparison remain BLOCKED.",
+                    ScientificObjective = "Verify offline accelerated solver stability (60x StepSimulation with M1 RK4 vs. Explicit Euler against fine RK4 reference on canonical 2s grid; 91 matched timestamps). Real-time Update() 1x vs. 60x loop validation is evaluated separately by RuntimeProfiler.",
                     UseBaselineModel = false,
                     CarePolicyMode = "open_loop_matched",
                     Schedule = accel60xSchedule,
                     CompareAgainstAcceleratedStep = true,
                     AcceleratedComparisonDt = 0.25f,
-                    HasBlockedRequiredSubtests = true,
-                    BlockedSubtests = "RealTimeUpdateLoop60x(BLOCKED_deferred_to_Phase3_async);RK4_vs_Euler(BLOCKED_by_Member1)",
+                    HasBlockedRequiredSubtests = false,
+                    BlockedSubtests = string.Empty,
                     Verifier = ctx =>
                     {
                         var o = new ScenarioVerificationOutcome();
                         if (!ctx.AllValuesFiniteAndInBounds) o.FailureReasons.Add("Observed non-finite or out-of-bounds biological values.");
                         if (!ctx.NumericalError.available || ctx.NumericalError.matchedSampleCount != 91)
                             o.FailureReasons.Add($"Expected exactly 91 canonical 2s matched samples over 180s; got {ctx.NumericalError.matchedSampleCount}.");
-                        if (ctx.NumericalError.maxAbsError > 0.15f)
-                            o.FailureReasons.Add($"MaxAbsError ({ctx.NumericalError.maxAbsError:F4}) exceeded offline sensitivity bound 0.15.");
+                        if (ctx.NumericalError.maxAbsError >= 0.05f)
+                            o.FailureReasons.Add($"MaxAbsError ({ctx.NumericalError.maxAbsError:F6}) exceeded strict stability bound 0.05.");
+                        if (!ctx.EulerVsRk4Checked)
+                            o.FailureReasons.Add("Integrated M1 Euler vs. RK4 comparison did not execute.");
+                        else if (ctx.Rk4ComparisonAggregateSse > ctx.EulerComparisonAggregateSse + 1e-10)
+                            o.FailureReasons.Add($"RK4 aggregate SSE ({ctx.Rk4ComparisonAggregateSse:E3}) exceeded Explicit Euler SSE ({ctx.EulerComparisonAggregateSse:E3}).");
                         o.HypothesisValidated = o.FailureReasons.Count == 0;
                         o.Note = o.HypothesisValidated
-                            ? $"PARTIAL: Offline dt=0.25s vs dt=0.05s numerical reference passed (91 canonical samples: MaxErr={ctx.NumericalError.maxAbsError:F5}, RMSE={ctx.NumericalError.rmse:F5}, SSE={ctx.NumericalError.sse:F5}); runtime 60x loop & RK4 remain BLOCKED."
+                            ? $"PASS (Offline Accelerated Solver): 91 canonical points finite/bounded (RK4 MaxErr={ctx.NumericalError.maxAbsError:E3}, RK4 SSE={ctx.Rk4ComparisonAggregateSse:E3} vs Euler SSE={ctx.EulerComparisonAggregateSse:E3}). Real-time Play-Mode 1x vs 60x Update() stability is audited separately by RuntimeProfiler."
                             : string.Join(" ", o.FailureReasons);
-                        o.DiagnosticSummary = $"Canonical91: MaxAbsErr={ctx.NumericalError.maxAbsError:F5}, AggRMSE={ctx.NumericalError.rmse:F5}, AggSSE={ctx.NumericalError.sse:F5} [STATUS=PARTIAL: Runtime60x & RK4 BLOCKED]";
+                        o.DiagnosticSummary = $"Canonical91: RK4_MaxErr={ctx.NumericalError.maxAbsError:E3}, RK4_SSE={ctx.Rk4ComparisonAggregateSse:E3}, Euler_SSE={ctx.EulerComparisonAggregateSse:E3} [OfflineSolver=PASS; RealTimeUpdate60x=RuntimeProfiler]";
                         return o;
                     }
                 },
@@ -1078,6 +1088,25 @@ namespace VirtualPlantCaretaker.Evaluation
 
         private static BenchmarkCareSchedule BuildOptimalMatchedSchedule(PlantConfig cfg, string speciesId, float dt)
         {
+            if (string.Equals(speciesId, "Succulent", StringComparison.OrdinalIgnoreCase))
+            {
+                // Desert Succulent: slower evaporation (0.0022/s, light-scaled at L=0.80 -> ~0.0033/s),
+                // lower overwater threshold (0.75), slower growth rate (0.006/s); matched identically
+                // between Proposed and Baseline.
+                var succActions = BenchmarkCareSchedule.BuildTickActions(dt,
+                    (60f, BenchmarkCareActionType.Water, 1.0f),
+                    (120f, BenchmarkCareActionType.Water, 1.0f),
+                    (120f, BenchmarkCareActionType.Fertilize, 1.0f),
+                    (180f, BenchmarkCareActionType.Water, 1.0f),
+                    (240f, BenchmarkCareActionType.Water, 1.0f),
+                    (240f, BenchmarkCareActionType.Fertilize, 1.0f),
+                    (300f, BenchmarkCareActionType.Water, 1.0f));
+                return new BenchmarkCareSchedule(
+                    "SCH_OPTIMAL_SUCCULENT_V1", speciesId, 340f, dt,
+                    cfg.initialMoisture, cfg.initialLight, cfg.initialNutrients, cfg.initialHealth, cfg.initialGrowth,
+                    0.80f, succActions);
+            }
+
             var actions = BenchmarkCareSchedule.BuildTickActions(dt,
                 (40f, BenchmarkCareActionType.Water, 1.0f),
                 (60f, BenchmarkCareActionType.Fertilize, 1.0f),
@@ -1124,6 +1153,39 @@ namespace VirtualPlantCaretaker.Evaluation
 
         private static BenchmarkCareSchedule BuildDroughtRecoverySchedule(PlantConfig cfg, string speciesId, float dt)
         {
+            if (string.Equals(speciesId, "Succulent", StringComparison.OrdinalIgnoreCase))
+            {
+                // Desert Succulent enters Wilting at 128.35s and Dormant at 136.50s under L=0.80;
+                // rescue begins at 132s (mid-Wilting window) with 60s maintenance waterings.
+                var succActions = BenchmarkCareSchedule.BuildTickActions(dt,
+                    (132f, BenchmarkCareActionType.Water, 1.0f),
+                    (136f, BenchmarkCareActionType.Water, 1.0f),
+                    (150f, BenchmarkCareActionType.Fertilize, 1.0f),
+                    (195f, BenchmarkCareActionType.Water, 1.0f),
+                    (250f, BenchmarkCareActionType.Water, 1.0f));
+                return new BenchmarkCareSchedule(
+                    "SCH_DROUGHT_RECOVERY_SUCCULENT_V1", speciesId, 280f, dt,
+                    cfg.initialMoisture, cfg.initialLight, cfg.initialNutrients, cfg.initialHealth, cfg.initialGrowth,
+                    0.80f, succActions);
+            }
+
+            if (string.Equals(speciesId, "Orchid", StringComparison.OrdinalIgnoreCase))
+            {
+                // Shade Orchid enters Wilting at ~112s and Dormant at ~121s under L=0.80;
+                // rescue begins at 116s (mid-Wilting window) with 42s humid maintenance waterings.
+                var orchidActions = BenchmarkCareSchedule.BuildTickActions(dt,
+                    (116f, BenchmarkCareActionType.Water, 1.0f),
+                    (120f, BenchmarkCareActionType.Water, 1.0f),
+                    (136f, BenchmarkCareActionType.Fertilize, 1.0f),
+                    (162f, BenchmarkCareActionType.Water, 1.0f),
+                    (204f, BenchmarkCareActionType.Water, 1.0f),
+                    (244f, BenchmarkCareActionType.Water, 1.0f));
+                return new BenchmarkCareSchedule(
+                    "SCH_DROUGHT_RECOVERY_ORCHID_V1", speciesId, 260f, dt,
+                    cfg.initialMoisture, cfg.initialLight, cfg.initialNutrients, cfg.initialHealth, cfg.initialGrowth,
+                    0.80f, orchidActions);
+            }
+
             var actions = BenchmarkCareSchedule.BuildTickActions(dt,
                 (124f, BenchmarkCareActionType.Water, 1.0f),
                 (128f, BenchmarkCareActionType.Water, 1.0f),
@@ -1149,6 +1211,41 @@ namespace VirtualPlantCaretaker.Evaluation
 
         private static BenchmarkCareSchedule BuildNutrientDepletionSchedule(PlantConfig cfg, string speciesId, float dt)
         {
+            if (string.Equals(speciesId, "Succulent", StringComparison.OrdinalIgnoreCase))
+            {
+                // Desert Succulent depletes nutrients slower (0.0014/s); watering every 60s at L=0.80
+                // keeps moisture strictly inside non-stress window [0.06, 0.75] while nutrients deplete.
+                var succActions = BenchmarkCareSchedule.BuildTickActions(dt,
+                    (60f, BenchmarkCareActionType.Water, 1.0f),
+                    (120f, BenchmarkCareActionType.Water, 1.0f),
+                    (180f, BenchmarkCareActionType.Water, 1.0f),
+                    (240f, BenchmarkCareActionType.Water, 1.0f),
+                    (300f, BenchmarkCareActionType.Water, 1.0f),
+                    (360f, BenchmarkCareActionType.Water, 1.0f),
+                    (420f, BenchmarkCareActionType.Water, 1.0f));
+                return new BenchmarkCareSchedule(
+                    "SCH_NUTRIENT_DEPLETION_SUCCULENT_V1", speciesId, 480f, dt,
+                    cfg.initialMoisture, cfg.initialLight, cfg.initialNutrients, cfg.initialHealth, cfg.initialGrowth,
+                    0.80f, succActions);
+            }
+
+            if (string.Equals(speciesId, "Orchid", StringComparison.OrdinalIgnoreCase))
+            {
+                // Shade Orchid requires 42s watering to stay strictly inside [0.30, 0.92] while nutrients deplete.
+                var orchidActions = BenchmarkCareSchedule.BuildTickActions(dt,
+                    (42f, BenchmarkCareActionType.Water, 1.0f),
+                    (84f, BenchmarkCareActionType.Water, 1.0f),
+                    (126f, BenchmarkCareActionType.Water, 1.0f),
+                    (168f, BenchmarkCareActionType.Water, 1.0f),
+                    (210f, BenchmarkCareActionType.Water, 1.0f),
+                    (252f, BenchmarkCareActionType.Water, 1.0f),
+                    (294f, BenchmarkCareActionType.Water, 1.0f));
+                return new BenchmarkCareSchedule(
+                    "SCH_NUTRIENT_DEPLETION_ORCHID_V1", speciesId, 320f, dt,
+                    cfg.initialMoisture, cfg.initialLight, cfg.initialNutrients, cfg.initialHealth, cfg.initialGrowth,
+                    0.62f, orchidActions);
+            }
+
             // Calibrated open-loop watering at 46s (40s peaked at M=0.880; 55s dipped to M=0.119; 46s stays in [0.379, 0.689])
             var actions = BenchmarkCareSchedule.BuildTickActions(dt,
                 (46f, BenchmarkCareActionType.Water, 1.0f),
@@ -1165,6 +1262,23 @@ namespace VirtualPlantCaretaker.Evaluation
 
         private static BenchmarkCareSchedule BuildPruningRecoverySchedule(PlantConfig cfg, string speciesId, float dt)
         {
+            if (string.Equals(speciesId, "Succulent", StringComparison.OrdinalIgnoreCase))
+            {
+                // Desert Succulent: 3 overwatering pulses push M > 0.75 (root rot), then 2 prunes relieve
+                // excess moisture and restore health without re-flooding.
+                var succActions = BenchmarkCareSchedule.BuildTickActions(dt,
+                    (52f, BenchmarkCareActionType.Water, 1.2f),
+                    (56f, BenchmarkCareActionType.Water, 1.2f),
+                    (60f, BenchmarkCareActionType.Water, 1.2f),
+                    (68f, BenchmarkCareActionType.Prune, 1.0f),
+                    (76f, BenchmarkCareActionType.Prune, 1.0f),
+                    (150f, BenchmarkCareActionType.Fertilize, 1.0f));
+                return new BenchmarkCareSchedule(
+                    "SCH_PRUNING_RECOVERY_SUCCULENT_V1", speciesId, 260f, dt,
+                    cfg.initialMoisture, cfg.initialLight, cfg.initialNutrients, cfg.initialHealth, cfg.initialGrowth,
+                    0.80f, succActions);
+            }
+
             var actions = BenchmarkCareSchedule.BuildTickActions(dt,
                 (48f, BenchmarkCareActionType.Water, 1.2f),
                 (52f, BenchmarkCareActionType.Water, 1.2f),

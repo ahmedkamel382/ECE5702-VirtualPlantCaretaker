@@ -438,6 +438,52 @@ namespace VirtualPlantCaretaker.Evaluation
         public int canonicalGridSampleCount;
     }
 
+    [Serializable]
+    public struct EulerVsRk4ComparisonRow
+    {
+        public string speciesId;
+        public float maxSubStepSeconds;
+        public string solverName;
+        public string accelerationMode;
+        public int canonicalSamples;
+        public int scalarComparisons;
+        public double moistureSse;
+        public double lightSse;
+        public double nutrientsSse;
+        public double healthSse;
+        public double growthSse;
+        public double aggregateSse;
+        public double moistureRmse;
+        public double lightRmse;
+        public double nutrientsRmse;
+        public double healthRmse;
+        public double growthRmse;
+        public double aggregateRmse;
+        public double maxAbsError;
+        public string maxAbsErrorVariable;
+        public float maxAbsErrorTimeSeconds;
+        public float finalHealth;
+        public float finalGrowth;
+        public string fsmSequence;
+        public string referenceFsmSequence;
+        public bool fsmExactMatch;
+        public float cpuWallTimeMs;
+        public float referenceCpuWallTimeMs;
+    }
+
+    [Serializable]
+    public sealed class EulerVsRk4StudyReport
+    {
+        public string generatedUtc;
+        public string unityVersion;
+        public float durationSeconds;
+        public float canonicalStepSeconds;
+        public float referenceSubStepSeconds;
+        public string referenceMethod;
+        public string methodology;
+        public List<EulerVsRk4ComparisonRow> rows = new List<EulerVsRk4ComparisonRow>();
+    }
+
     /// <summary>
     /// Structured summary report for a full automated benchmark execution.
     /// Preserves public fields consumed by GardenHUD and GardenSceneBuilder.

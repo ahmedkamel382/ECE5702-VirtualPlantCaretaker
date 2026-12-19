@@ -66,102 +66,8 @@ namespace VirtualPlantCaretaker.Evaluation
         public int soilTriangles;
     }
 
-    /// <summary>
-    /// Lightweight runtime/editor binder attached to scene-built open terracotta pots so that
-    /// reloading a saved scene from disk automatically regenerates the procedural hollow planter
-    /// and recessed soil meshes without relying on unsaved temporary mesh asset references.
-    /// Replaceable once Member 4 delivers final terracotta pot prefabs.
-    /// </summary>
-    [ExecuteAlways]
-    public class OpenPotRuntimeMeshBinder : MonoBehaviour
-    {
-        public enum PartKind
-        {
-            HollowTerracottaPot = 0,
-            RecessedSoilDisk = 1
-        }
-
-        [SerializeField] private PartKind partKind = PartKind.HollowTerracottaPot;
-        [SerializeField] private float potHeight = OpenPotPresentation.DefaultPotHeight;
-        [SerializeField] private float soilRecess = OpenPotPresentation.DefaultSoilRecess;
-
-        private Mesh ownedRuntimeMesh;
-        private PartKind builtPartKind = (PartKind)(-1);
-
-        public void Configure(PartKind kind, float height = OpenPotPresentation.DefaultPotHeight, float recess = OpenPotPresentation.DefaultSoilRecess)
-        {
-            if (partKind != kind || !Mathf.Approximately(potHeight, height) || !Mathf.Approximately(soilRecess, recess))
-            {
-                ReleaseOwnedMesh();
-            }
-            partKind = kind;
-            potHeight = height;
-            soilRecess = recess;
-            EnsureMeshBound();
-        }
-
-        private void OnEnable()
-        {
-            EnsureMeshBound();
-        }
-
-        private void OnDestroy()
-        {
-            ReleaseOwnedMesh();
-        }
-
-        public void EnsureMeshBound()
-        {
-            MeshFilter mf = GetComponent<MeshFilter>();
-            if (mf == null) return;
-
-            if (ownedRuntimeMesh != null && builtPartKind != partKind)
-            {
-                ReleaseOwnedMesh();
-            }
-
-            if (ownedRuntimeMesh == null)
-            {
-                ownedRuntimeMesh = partKind == PartKind.HollowTerracottaPot
-                    ? OpenPotPresentation.CreateHollowTerracottaPotMesh(potHeight)
-                    : OpenPotPresentation.CreateRecessedSoilDiskMesh(OpenPotPresentation.DefaultSoilRadius);
-                ownedRuntimeMesh.hideFlags = HideFlags.DontSave;
-                builtPartKind = partKind;
-            }
-
-            mf.sharedMesh = ownedRuntimeMesh;
-
-            if (partKind == PartKind.HollowTerracottaPot)
-            {
-                MeshCollider mc = GetComponent<MeshCollider>();
-                if (mc != null && mc.sharedMesh != ownedRuntimeMesh)
-                {
-                    mc.sharedMesh = ownedRuntimeMesh;
-                }
-            }
-        }
-
-        private void ReleaseOwnedMesh()
-        {
-            if (ownedRuntimeMesh != null)
-            {
-                MeshFilter mf = GetComponent<MeshFilter>();
-                if (mf != null && mf.sharedMesh == ownedRuntimeMesh)
-                {
-                    mf.sharedMesh = null;
-                }
-                MeshCollider mc = GetComponent<MeshCollider>();
-                if (mc != null && mc.sharedMesh == ownedRuntimeMesh)
-                {
-                    mc.sharedMesh = null;
-                }
-
-                if (Application.isPlaying) Destroy(ownedRuntimeMesh);
-                else DestroyImmediate(ownedRuntimeMesh);
-                ownedRuntimeMesh = null;
-            }
-        }
-    }
+    // OpenPotRuntimeMeshBinder lives in its own matching file (OpenPotRuntimeMeshBinder.cs)
+    // so Unity serializes a standard MonoScript asset GUID in saved scenes and standalone builds.
 
     /// <summary>
     /// Shared Member 5 open terracotta planter geometry and placement helper used consistently
@@ -201,9 +107,10 @@ namespace VirtualPlantCaretaker.Evaluation
         /// tapered exterior wall, flared collar lip, flat/beveled annular rim, and descending
         /// inner terracotta wall below the soil line. Local origin y=0 sits flush on support surface.
         /// </summary>
-        public static Mesh CreateHollowTerracottaPotMesh(float totalHeight = DefaultPotHeight, int segments = RadialSegments)
+        public static Mesh CreateHollowTerracottaPotMesh(float totalHeight = DefaultPotHeight, int segments = RadialSegments, float radiusScale = 1.0f)
         {
             float scaleY = totalHeight / DefaultPotHeight;
+            float scaleR = Mathf.Clamp(radiusScale, 0.35f, 2.0f);
             // Profile points (radius, y) traced from bottom-center -> outer base -> outer neck ->
             // outer collar -> outer lip -> inner lip -> inner wall down -> inner floor center.
             // Duplicate corner vertices split normals cleanly at sharp geometric creases.
@@ -266,7 +173,7 @@ namespace VirtualPlantCaretaker.Evaluation
                         float ang = u * Mathf.PI * 2f;
                         float cos = Mathf.Cos(ang);
                         float sin = Mathf.Sin(ang);
-                        verts.Add(new Vector3(prof.x * cos, prof.y, prof.x * sin));
+                        verts.Add(new Vector3(prof.x * scaleR * cos, prof.y, prof.x * scaleR * sin));
                         uvs.Add(new Vector2(u, vCoord));
                     }
                 }
@@ -408,7 +315,10 @@ namespace VirtualPlantCaretaker.Evaluation
             out float soilSurfaceY,
             out float rimTopY,
             out string sourceType,
-            GameObject optionalM4PotPrefab = null)
+            GameObject optionalM4PotPrefab = null,
+            float potHeight = DefaultPotHeight,
+            float soilRecess = DefaultSoilRecess,
+            float radiusScale = 1.0f)
         {
             if (optionalM4PotPrefab != null)
             {
@@ -446,13 +356,14 @@ namespace VirtualPlantCaretaker.Evaluation
                 mc.convex = false;
             }
 
+            float soilElev = potHeight - soilRecess;
             OpenPotRuntimeMeshBinder potBinder = potBody.AddComponent<OpenPotRuntimeMeshBinder>();
-            potBinder.Configure(OpenPotRuntimeMeshBinder.PartKind.HollowTerracottaPot, DefaultPotHeight, DefaultSoilRecess);
+            potBinder.Configure(OpenPotRuntimeMeshBinder.PartKind.HollowTerracottaPot, potHeight, soilRecess, radiusScale);
 
-            // 2. Recessed Soil Surface (3.0 cm below lip top, zero z-fighting, compatible with M4/M3 MPB)
+            // 2. Recessed Soil Surface (below lip top, zero z-fighting, compatible with M4/M3 MPB)
             GameObject soilObj = new GameObject("PlantSoil");
             soilObj.transform.SetParent(root.transform, false);
-            soilObj.transform.localPosition = new Vector3(0f, DefaultSoilElevation, 0f);
+            soilObj.transform.localPosition = new Vector3(0f, soilElev, 0f);
             soilObj.AddComponent<MeshFilter>();
             MeshRenderer soilMr = soilObj.AddComponent<MeshRenderer>();
             if (soilMaterial != null) soilMr.sharedMaterial = soilMaterial;
@@ -463,15 +374,15 @@ namespace VirtualPlantCaretaker.Evaluation
             {
                 BoxCollider soilCol = soilObj.AddComponent<BoxCollider>();
                 soilCol.center = new Vector3(0f, -DefaultSoilDiskThickness * 0.5f, 0f);
-                soilCol.size = new Vector3(DefaultSoilRadius * 1.92f, DefaultSoilDiskThickness, DefaultSoilRadius * 1.92f);
+                soilCol.size = new Vector3(DefaultSoilRadius * radiusScale * 1.92f, DefaultSoilDiskThickness, DefaultSoilRadius * radiusScale * 1.92f);
             }
 
             OpenPotRuntimeMeshBinder soilBinder = soilObj.AddComponent<OpenPotRuntimeMeshBinder>();
-            soilBinder.Configure(OpenPotRuntimeMeshBinder.PartKind.RecessedSoilDisk, DefaultPotHeight, DefaultSoilRecess);
+            soilBinder.Configure(OpenPotRuntimeMeshBinder.PartKind.RecessedSoilDisk, potHeight, soilRecess, radiusScale);
 
             soilRenderer = soilMr;
-            soilSurfaceY = worldSupportCenter.y + DefaultSoilElevation;
-            rimTopY = worldSupportCenter.y + DefaultPotHeight;
+            soilSurfaceY = worldSupportCenter.y + soilElev;
+            rimTopY = worldSupportCenter.y + potHeight;
             return root;
         }
 
@@ -715,9 +626,13 @@ namespace VirtualPlantCaretaker.Evaluation
 
             if (worldUvStartVerts.Count >= 3 && !float.IsInfinity(minUvStartY))
             {
-                // Lateral branches start well above the base ring (attachT >= 0.28), so vertices within 6 cm of minUvStartY
-                // isolate the main stem base ring cleanly even under severe Wilting lean.
-                const float uvRingBandM = 0.060f;
+                // Isolate ONLY the lowest single tube-start ring (1.2 cm vertical band).
+                // Multi-tube species like M2's ShadeOrchid emit a basal crown tube rooted at y=0.000 m
+                // plus a secondary inflorescence stalk starting at y=0.65*crownHeight (~0.036 m);
+                // a 1.2 cm band cleanly isolates the true root ring while still capturing tilted
+                // Wilting base rings (r * sin(30deg) <= 1.0 cm) without weakening placement tolerances
+                // (-0.015 m <= stemToSoilDeviationM <= +0.008 m).
+                const float uvRingBandM = 0.012f;
                 for (int i = 0; i < worldUvStartVerts.Count; i++)
                 {
                     Vector3 p = worldUvStartVerts[i];

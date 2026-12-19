@@ -305,7 +305,7 @@ namespace VirtualPlantCaretaker.Evaluation
         public BenchmarkNumericalErrorMetrics error60xVs1x;
         public string verificationStatus;
         public string failureReasons;
-        public string blockedSubtests = "RK4_vs_Euler (BLOCKED: awaiting Member 1 RK4 solver).";
+        public string blockedSubtests = string.Empty;
         public string limitations;
         public List<RealTimeCareExecutionRecord> careLog1x = new List<RealTimeCareExecutionRecord>();
         public List<RealTimeCareExecutionRecord> careLog60x = new List<RealTimeCareExecutionRecord>();

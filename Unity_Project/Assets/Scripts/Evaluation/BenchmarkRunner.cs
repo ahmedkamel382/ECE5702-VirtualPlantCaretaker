@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using UnityEngine;
 using VirtualPlantCaretaker.Environment;
 using VirtualPlantCaretaker.Geometry;
@@ -762,9 +763,19 @@ namespace VirtualPlantCaretaker.Evaluation
             BenchmarkCareSchedule schedule = def.Schedule;
 
             List<BenchmarkTrajectorySample> referenceTraj = null;
+            List<BenchmarkTrajectorySample> eulerAccelTraj = null;
             if (def.CompareAgainstAcceleratedStep)
             {
-                referenceTraj = RunReferenceTrajectory(rig, def, schedule.StepSizeSeconds, options.TrajectorySampleIntervalSeconds);
+                // 1. Fine 1x RK4 numerical reference (dt=0.01s) over exact scenario schedule
+                isolatedSim.SetIntegrationMethod(IntegrationMethod.RK4);
+                referenceTraj = RunReferenceTrajectory(rig, def, 0.01f, options.TrajectorySampleIntervalSeconds);
+
+                // 2. Explicit Euler accelerated pass (dt=execDt) for controlled Euler vs. RK4 comparison
+                isolatedSim.SetIntegrationMethod(IntegrationMethod.Euler);
+                eulerAccelTraj = RunReferenceTrajectory(rig, def, def.AcceleratedComparisonDt, options.TrajectorySampleIntervalSeconds);
+
+                // 3. Execute main Scenario 08 trajectory with M1 RK4 integrator
+                isolatedSim.SetIntegrationMethod(IntegrationMethod.RK4);
             }
 
             float execDt = def.CompareAgainstAcceleratedStep ? def.AcceleratedComparisonDt : schedule.StepSizeSeconds;
@@ -984,9 +995,25 @@ namespace VirtualPlantCaretaker.Evaluation
                     referenceTraj,
                     localTraj,
                     expectedCanonical,
-                    $"Euler_dt={schedule.StepSizeSeconds:F2}s_Ref",
-                    schedule.StepSizeSeconds,
+                    "RK4_dt=0.01s_Ref",
+                    0.01f,
                     execDt);
+
+                if (eulerAccelTraj != null)
+                {
+                    BenchmarkNumericalErrorMetrics eulerErr = ComputeCanonicalGridError(
+                        referenceTraj,
+                        eulerAccelTraj,
+                        expectedCanonical,
+                        "RK4_dt=0.01s_Ref",
+                        0.01f,
+                        execDt);
+                    ctx.EulerVsRk4Checked = ctx.NumericalError.available && eulerErr.available;
+                    ctx.Rk4ComparisonAggregateSse = ctx.NumericalError.sse;
+                    ctx.Rk4ComparisonMaxAbsError = ctx.NumericalError.maxAbsError;
+                    ctx.EulerComparisonAggregateSse = eulerErr.sse;
+                    ctx.EulerComparisonMaxAbsError = eulerErr.maxAbsError;
+                }
             }
 
             ScenarioVerificationOutcome outcome = def.Verifier(ctx);
@@ -1215,7 +1242,9 @@ namespace VirtualPlantCaretaker.Evaluation
             float sampleIntervalSec)
         {
             PlantSimulation sim = rig.Simulation;
-            BenchmarkCareSchedule sched = def.Schedule;
+            BenchmarkCareSchedule sched = Mathf.Approximately(def.Schedule.StepSizeSeconds, refDt)
+                ? def.Schedule
+                : RequantizeScheduleForTimestep(def.Schedule, refDt);
 
             sim.SetBaselineMode(def.UseBaselineModel);
             sim.ConfigureScenarioState(
@@ -1594,16 +1623,31 @@ namespace VirtualPlantCaretaker.Evaluation
             List<SpeciesConfigBinding> active = new List<SpeciesConfigBinding>();
 
             // LegacyRegression6 without an explicit SpeciesConfigsOverride MUST always run
-            // strictly the original 6 legacy scenarios on a single default PlantConfig, even
-            // after multi-species assets (Herb/Succulent/Orchid) are added to the project.
+            // strictly the original 6 legacy scenarios on the actual intended DefaultPlantConfig,
+            // even when a species-specific plant (Herb/Succulent/Orchid) is currently selected.
+            // Never relabel a species-specific PlantConfig as DefaultPlantConfig!
             bool hasExplicitOverride = options.SpeciesConfigsOverride != null && options.SpeciesConfigsOverride.Count > 0;
             if (options.SuiteMode == BenchmarkSuiteMode.LegacyRegression6 && !hasExplicitOverride)
             {
-                PlantConfig legacyCfg = simulation != null && simulation.Config != null ? simulation.Config : null;
+                PlantConfig legacyCfg = null;
 #if UNITY_EDITOR
-                if (legacyCfg == null) legacyCfg = UnityEditor.AssetDatabase.LoadAssetAtPath<PlantConfig>("Assets/Config/DefaultPlantConfig.asset");
+                legacyCfg = UnityEditor.AssetDatabase.LoadAssetAtPath<PlantConfig>("Assets/Config/DefaultPlantConfig.asset");
 #endif
-                if (legacyCfg == null) legacyCfg = PlantConfig.CreateRuntimeDefault();
+                if (legacyCfg == null && simulation != null && simulation.Config != null)
+                {
+                    ConfigProvenanceInfo simProv = PlantConfigProvenance.Inspect(simulation.Config, simulation.Config.name);
+                    bool isGenuineDefault = simProv.matchesPersistentDefaultAsset
+                        || string.Equals(simulation.Config.name, "DefaultPlantConfig", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(simulation.Config.name, "RuntimeDefaultPlantConfig", StringComparison.OrdinalIgnoreCase);
+                    if (isGenuineDefault)
+                    {
+                        legacyCfg = simulation.Config;
+                    }
+                }
+                if (legacyCfg == null)
+                {
+                    legacyCfg = PlantConfig.CreateRuntimeDefault();
+                }
 
                 ConfigProvenanceInfo legacyProv = PlantConfigProvenance.Inspect(legacyCfg, "DefaultPlantConfig");
                 active.Add(new SpeciesConfigBinding { speciesId = "DefaultPlantConfig", config = legacyCfg });
@@ -1616,7 +1660,7 @@ namespace VirtualPlantCaretaker.Evaluation
                     configAssetRelativePath = legacyProv.configAssetRelativePath,
                     configParameterFingerprintSha256 = legacyProv.parameterFingerprintSha256,
                     matchesPersistentDefaultAsset = legacyProv.matchesPersistentDefaultAsset,
-                    reason = $"Legacy 6-scenario regression suite locked to single default PlantConfig ({legacyProv.configSourceType}: '{legacyProv.configAssetName}')."
+                    reason = $"Legacy 6-scenario regression suite locked to genuine DefaultPlantConfig ({legacyProv.configSourceType}: '{legacyProv.configAssetName}')."
                 });
                 return active;
             }
@@ -1709,6 +1753,269 @@ namespace VirtualPlantCaretaker.Evaluation
             }
 
             return active;
+        }
+
+        /// <summary>
+        /// Phase 12.2 Genuine M1 Euler vs. RK4 Numerical Integration Study.
+        /// Compares a fine 1x reference trajectory (dt = 0.01 s RK4) against 60x Euler and 60x RK4
+        /// (StepSimulation(1.0f) per simulated second = 60x at 60 FPS) across all active species and
+        /// multiple valid maxSubStep values (e.g., normal 0.05 s and larger 0.25 s).
+        /// Preserves event-aware pre-care and post-care snapshots without interpolating through jumps,
+        /// explicitly exports Health SSE and Growth SSE, and separates accuracy from CPU wall-clock cost.
+        /// </summary>
+        public EulerVsRk4StudyReport RunEulerVsRk4Study(
+            string outputDirectory,
+            float[] maxSubSteps = null,
+            float durationSeconds = 180f)
+        {
+            ResolveReferences();
+            float[] substeps = (maxSubSteps != null && maxSubSteps.Length > 0) ? maxSubSteps : new[] { 0.05f, 0.25f };
+            List<SpeciesConfigBinding> activeSpecies = ResolveActiveSpecies(
+                new BenchmarkRunOptions { SuiteMode = BenchmarkSuiteMode.Scientific10 },
+                out _);
+
+            EulerVsRk4StudyReport study = new EulerVsRk4StudyReport
+            {
+                generatedUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                unityVersion = Application.unityVersion,
+                durationSeconds = durationSeconds,
+                canonicalStepSeconds = 1.0f,
+                referenceSubStepSeconds = 0.01f,
+                referenceMethod = "RK4_dt0.01s_1xReference",
+                methodology = "Event-aware canonical sampling at integer seconds t=0..T with explicit pre_care and post_care snapshots at exact care timestamps (35,60,85,115,135,165s); zero interpolation across discrete care impulses."
+            };
+
+            // Matched care schedule at exact integer simulated seconds (identical across 1x ref, 60x Euler, 60x RK4)
+            Dictionary<int, BenchmarkCareActionType> careBySecond = new Dictionary<int, BenchmarkCareActionType>
+            {
+                { 35, BenchmarkCareActionType.Water },
+                { 60, BenchmarkCareActionType.Fertilize },
+                { 85, BenchmarkCareActionType.Water },
+                { 115, BenchmarkCareActionType.Fertilize },
+                { 135, BenchmarkCareActionType.Water },
+                { 165, BenchmarkCareActionType.Water }
+            };
+
+            int totalSecs = Mathf.RoundToInt(durationSeconds);
+            StringBuilder trajCsv = new StringBuilder(65536);
+            trajCsv.AppendLine("species_id,max_substep_s,solver_mode,sim_time_s,sample_kind,moisture,light,nutrients,health,growth,fsm_state");
+
+            for (int sIdx = 0; sIdx < activeSpecies.Count; sIdx++)
+            {
+                SpeciesConfigBinding sp = activeSpecies[sIdx];
+                if (sp.config == null) continue;
+
+                // 1. Run 1x fine reference (RK4 with maxSubStep = 0.01 s, stepped at dt = 0.01 s -> 100 steps/s)
+                var refSeries = ExecuteSingleSolverPass(sp.config, sp.speciesId, 0.01f, IntegrationMethod.RK4, 0.01f, totalSecs, careBySecond, out float refWallMs, out string refFsmSeq, trajCsv, "Ref1x_RK4_0.01");
+
+                for (int dtIdx = 0; dtIdx < substeps.Length; dtIdx++)
+                {
+                    float subDt = Mathf.Clamp(substeps[dtIdx], 0.005f, 0.25f);
+
+                    // 2. 60x Euler (each StepSimulation(1.0f) mirrors one 60x frame at 60 FPS -> internal substeps of subDt)
+                    var eulerSeries = ExecuteSingleSolverPass(sp.config, sp.speciesId, subDt, IntegrationMethod.Euler, 1.0f, totalSecs, careBySecond, out float eulerWallMs, out string eulerFsmSeq, trajCsv, "Euler60x");
+                    study.rows.Add(CompareSolverAgainstReference(sp.speciesId, subDt, "Euler", "60x_Step1.0s", refSeries, eulerSeries, eulerWallMs, refWallMs, refFsmSeq, eulerFsmSeq));
+
+                    // 3. 60x RK4 (identical 1.0 s frame step -> internal RK4 substeps of subDt)
+                    var rk4Series = ExecuteSingleSolverPass(sp.config, sp.speciesId, subDt, IntegrationMethod.RK4, 1.0f, totalSecs, careBySecond, out float rk4WallMs, out string rk4FsmSeq, trajCsv, "RK4_60x");
+                    study.rows.Add(CompareSolverAgainstReference(sp.speciesId, subDt, "RK4", "60x_Step1.0s", refSeries, rk4Series, rk4WallMs, refWallMs, refFsmSeq, rk4FsmSeq));
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(outputDirectory))
+            {
+                Directory.CreateDirectory(outputDirectory);
+                UTF8Encoding utf8 = new UTF8Encoding(false);
+
+                StringBuilder csv = new StringBuilder();
+                csv.AppendLine("species_id,max_substep_s,solver,acceleration_mode,canonical_samples,scalar_comparisons,moisture_sse,light_sse,nutrients_sse,health_sse,growth_sse,aggregate_sse,moisture_rmse,light_rmse,nutrients_rmse,health_rmse,growth_rmse,aggregate_rmse,max_abs_error,max_abs_var,max_abs_time_s,final_health,final_growth,fsm_sequence,ref_fsm_sequence,fsm_exact_match,cpu_wall_ms,ref_wall_ms");
+                for (int i = 0; i < study.rows.Count; i++)
+                {
+                    var r = study.rows[i];
+                    csv.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                        "{0},{1:F3},{2},{3},{4},{5},{6:E6},{7:E6},{8:E6},{9:E6},{10:E6},{11:E6},{12:E6},{13:E6},{14:E6},{15:E6},{16:E6},{17:E6},{18:E6},{19},{20:F1},{21:F6},{22:F6},\"{23}\",\"{24}\",{25},{26:F3},{27:F3}",
+                        r.speciesId, r.maxSubStepSeconds, r.solverName, r.accelerationMode, r.canonicalSamples, r.scalarComparisons,
+                        r.moistureSse, r.lightSse, r.nutrientsSse, r.healthSse, r.growthSse, r.aggregateSse,
+                        r.moistureRmse, r.lightRmse, r.nutrientsRmse, r.healthRmse, r.growthRmse, r.aggregateRmse,
+                        r.maxAbsError, r.maxAbsErrorVariable, r.maxAbsErrorTimeSeconds,
+                        r.finalHealth, r.finalGrowth, r.fsmSequence, r.referenceFsmSequence,
+                        r.fsmExactMatch ? "true" : "false", r.cpuWallTimeMs, r.referenceCpuWallTimeMs));
+                }
+
+                File.WriteAllText(Path.Combine(outputDirectory, "euler_vs_rk4_comparison.csv"), csv.ToString(), utf8);
+                File.WriteAllText(Path.Combine(outputDirectory, "euler_vs_rk4_trajectories.csv"), trajCsv.ToString(), utf8);
+                File.WriteAllText(Path.Combine(outputDirectory, "euler_vs_rk4_summary.json"), JsonUtility.ToJson(study, true), utf8);
+            }
+
+            Debug.Log($"[BenchmarkRunner] Euler vs RK4 study complete: {study.rows.Count} solver rows across {activeSpecies.Count} species.");
+            return study;
+        }
+
+        private List<PlantStateSnapshot> ExecuteSingleSolverPass(
+            PlantConfig sourceConfig,
+            string speciesId,
+            float maxSubStepS,
+            IntegrationMethod method,
+            float callStepSeconds,
+            int totalSeconds,
+            Dictionary<int, BenchmarkCareActionType> careBySecond,
+            out float wallTimeMs,
+            out string fsmSequence,
+            StringBuilder trajCsv,
+            string solverTag)
+        {
+            PlantConfig clonedCfg = UnityEngine.Object.Instantiate(sourceConfig);
+            clonedCfg.name = $"{sourceConfig.name}_SolverClone";
+            clonedCfg.hideFlags = HideFlags.DontSave;
+            clonedCfg.maxSubStep = maxSubStepS;
+
+            List<PlantStateSnapshot> canonical = new List<PlantStateSnapshot>(totalSeconds + 1);
+            List<string> statesSeen = new List<string>(8);
+            Stopwatch sw = Stopwatch.StartNew();
+
+            try
+            {
+                using (BenchmarkIsolationRig rig = BenchmarkIsolationRig.Create(clonedCfg, baselineModel, proceduralMesh, includeProceduralMesh: false))
+                {
+                    PlantSimulation sim = rig.Simulation;
+                    sim.SetBaselineMode(false);
+                    sim.SetIntegrationMethod(method);
+                    sim.ConfigureScenarioState(
+                        clonedCfg.initialMoisture,
+                        clonedCfg.initialLight,
+                        clonedCfg.initialNutrients,
+                        clonedCfg.initialHealth,
+                        clonedCfg.initialGrowth);
+                    sim.SetExternalLight(Mathf.Clamp((clonedCfg.lightOptimalMin + clonedCfg.lightOptimalMax) * 0.5f, 0.45f, 0.75f));
+
+                    PlantStateSnapshot s0 = sim.GetSnapshot();
+                    canonical.Add(s0);
+                    statesSeen.Add(s0.state.ToString());
+                    AppendSolverTrajRow(trajCsv, speciesId, maxSubStepS, solverTag, 0f, "canonical", s0);
+
+                    int callsPerSec = Mathf.Max(1, Mathf.RoundToInt(1.0f / callStepSeconds));
+                    float stepDt = 1.0f / callsPerSec;
+
+                    for (int sec = 1; sec <= totalSeconds; sec++)
+                    {
+                        for (int k = 0; k < callsPerSec; k++)
+                        {
+                            sim.StepSimulation(stepDt);
+                        }
+
+                        if (careBySecond.TryGetValue(sec, out BenchmarkCareActionType action))
+                        {
+                            // Event-aware pre_care snapshot before applying care impulse at exact second sec
+                            PlantStateSnapshot pre = sim.GetSnapshot();
+                            AppendSolverTrajRow(trajCsv, speciesId, maxSubStepS, solverTag, sec, "pre_care", pre);
+
+                            if (action == BenchmarkCareActionType.Water) sim.ApplyWater(1f);
+                            else if (action == BenchmarkCareActionType.Fertilize) sim.ApplyFertilizer(1f);
+                            else if (action == BenchmarkCareActionType.Prune) sim.ApplyPrune();
+
+                            // Post-care cadlag snapshot at exact second sec (used as canonical sample so both runs align identically!)
+                            PlantStateSnapshot post = sim.GetSnapshot();
+                            AppendSolverTrajRow(trajCsv, speciesId, maxSubStepS, solverTag, sec, "post_care", post);
+                            canonical.Add(post);
+                            string stName = post.state.ToString();
+                            if (statesSeen.Count == 0 || statesSeen[statesSeen.Count - 1] != stName) statesSeen.Add(stName);
+                        }
+                        else
+                        {
+                            PlantStateSnapshot sn = sim.GetSnapshot();
+                            canonical.Add(sn);
+                            AppendSolverTrajRow(trajCsv, speciesId, maxSubStepS, solverTag, sec, "canonical", sn);
+                            string stName = sn.state.ToString();
+                            if (statesSeen.Count == 0 || statesSeen[statesSeen.Count - 1] != stName) statesSeen.Add(stName);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                sw.Stop();
+                if (Application.isPlaying) UnityEngine.Object.Destroy(clonedCfg);
+                else UnityEngine.Object.DestroyImmediate(clonedCfg);
+            }
+
+            wallTimeMs = (float)sw.Elapsed.TotalMilliseconds;
+            fsmSequence = string.Join("->", statesSeen);
+            return canonical;
+        }
+
+        private static void AppendSolverTrajRow(StringBuilder sb, string sp, float subDt, string tag, float t, string kind, PlantStateSnapshot s)
+        {
+            sb.AppendLine(string.Format(CultureInfo.InvariantCulture,
+                "{0},{1:F3},{2},{3:F2},{4},{5:F7},{6:F7},{7:F7},{8:F7},{9:F7},{10}",
+                sp, subDt, tag, t, kind, s.moisture, s.light, s.nutrients, s.health, s.growth, s.state));
+        }
+
+        private static EulerVsRk4ComparisonRow CompareSolverAgainstReference(
+            string speciesId,
+            float maxSubStepS,
+            string solverName,
+            string accelMode,
+            List<PlantStateSnapshot> refSeries,
+            List<PlantStateSnapshot> testSeries,
+            float cpuWallMs,
+            float refWallMs,
+            string refFsmSeq,
+            string testFsmSeq)
+        {
+            int k = Math.Min(refSeries.Count, testSeries.Count);
+            double sseM = 0, sseL = 0, sseN = 0, sseH = 0, sseG = 0;
+            double maxAbs = 0;
+            string maxVar = "none";
+            float maxT = 0f;
+
+            for (int i = 0; i < k; i++)
+            {
+                var r = refSeries[i];
+                var t = testSeries[i];
+                double dm = Math.Abs(t.moisture - r.moisture);
+                double dl = Math.Abs(t.light - r.light);
+                double dn = Math.Abs(t.nutrients - r.nutrients);
+                double dh = Math.Abs(t.health - r.health);
+                double dg = Math.Abs(t.growth - r.growth);
+                sseM += dm * dm; sseL += dl * dl; sseN += dn * dn; sseH += dh * dh; sseG += dg * dg;
+
+                void CheckMax(double d, string vn) { if (d > maxAbs) { maxAbs = d; maxVar = vn; maxT = i; } }
+                CheckMax(dm, "moisture"); CheckMax(dl, "light"); CheckMax(dn, "nutrients"); CheckMax(dh, "health"); CheckMax(dg, "growth");
+            }
+
+            double aggSse = sseM + sseL + sseN + sseH + sseG;
+            var last = testSeries[k - 1];
+            return new EulerVsRk4ComparisonRow
+            {
+                speciesId = speciesId,
+                maxSubStepSeconds = maxSubStepS,
+                solverName = solverName,
+                accelerationMode = accelMode,
+                canonicalSamples = k,
+                scalarComparisons = k * 5,
+                moistureSse = sseM,
+                lightSse = sseL,
+                nutrientsSse = sseN,
+                healthSse = sseH,
+                growthSse = sseG,
+                aggregateSse = aggSse,
+                moistureRmse = Math.Sqrt(sseM / k),
+                lightRmse = Math.Sqrt(sseL / k),
+                nutrientsRmse = Math.Sqrt(sseN / k),
+                healthRmse = Math.Sqrt(sseH / k),
+                growthRmse = Math.Sqrt(sseG / k),
+                aggregateRmse = Math.Sqrt(aggSse / (5.0 * k)),
+                maxAbsError = maxAbs,
+                maxAbsErrorVariable = maxVar,
+                maxAbsErrorTimeSeconds = maxT,
+                finalHealth = last.health,
+                finalGrowth = last.growth,
+                fsmSequence = testFsmSeq,
+                referenceFsmSequence = refFsmSeq,
+                fsmExactMatch = string.Equals(testFsmSeq, refFsmSeq, StringComparison.Ordinal),
+                cpuWallTimeMs = cpuWallMs,
+                referenceCpuWallTimeMs = refWallMs
+            };
         }
 
         public static string ResolveResultsDirectory()

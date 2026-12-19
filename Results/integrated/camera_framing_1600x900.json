@@ -1,0 +1,10 @@
+{
+  "viewport": "1600x900", "cameraMode": "Overview", "safeZone": { "xMin": 367.9, "xMax": 1232.1, "yMin": 51.5, "yMax": 829.7 },
+  "pots": [
+    { "pot": "TerracottaPot_Herb", "xMin": 474.1, "xMax": 666.8, "yMin": 337.6, "yMax": 478.6, "framedUnobstructed": true },
+    { "pot": "TerracottaPot_Succulent", "xMin": 715.4, "xMax": 884.6, "yMin": 337.6, "yMax": 478.6, "framedUnobstructed": true },
+    { "pot": "TerracottaPot_Orchid", "xMin": 933.2, "xMax": 1125.9, "yMin": 337.6, "yMax": 478.6, "framedUnobstructed": true }
+  ],
+  "growLampStand": { "xMin": 666.3, "xMax": 689.4, "yMin": 407.1, "yMax": 778.2, "clearOfSidebars": true },
+  "cameraDistance": 2.550, "cameraPitch": 18.00, "allPotsFramed": true
+}

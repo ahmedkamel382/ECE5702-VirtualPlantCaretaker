@@ -187,6 +187,11 @@ namespace VirtualPlantCaretaker.Evaluation
             }
 
             ResolveReferences();
+            if (interactionController != null && interactionController.SelectedPlant != null)
+            {
+                proposedSimulation = interactionController.SelectedPlant;
+                proposedMesh = proposedSimulation.GetComponent<ProceduralPlantMesh>();
+            }
             if (proposedSimulation == null || primaryCamera == null)
             {
                 Debug.LogWarning("[SplitViewportController] Cannot enable split-viewport: missing PlantSimulation or Main Camera.");
@@ -568,15 +573,29 @@ namespace VirtualPlantCaretaker.Evaluation
             comparisonRoot.hideFlags = HideFlags.DontSave;
             comparisonRoot.transform.position = BaselineRigOffset;
 
-            // Duplicate ground & pedestal visuals cleanly using shared existing materials
+            // Duplicate ground & pedestal/bench visuals cleanly using shared existing materials
             CloneVisualPrimitive("GardenGround", comparisonRoot.transform, addBoxCollider: false);
-            GameObject pedCopy = CloneVisualPrimitive("GardenPedestal", comparisonRoot.transform, addBoxCollider: false);
+            CloneVisualPrimitive("GreenhouseFloor", comparisonRoot.transform, addBoxCollider: false);
+            CloneVisualPrimitive("GardenPedestal", comparisonRoot.transform, addBoxCollider: false);
+            CloneVisualPrimitive("BenchTop", comparisonRoot.transform, addBoxCollider: false);
 
             // Build genuine open hollow terracotta planter + recessed soil on Right Viewport
-            // (identical geometry, shadow flags, rim thickness, and 3cm soil recess as Left Viewport!)
+            // matching the active plant's support surface (BenchTop in integrated greenhouse OR GardenPedestal in legacy)
             float supportY = 0.160f;
+            float potHeight = OpenPotPresentation.DefaultPotHeight;
+            float soilRecess = OpenPotPresentation.DefaultSoilRecess;
+            float radiusScale = 1.0f;
+
+            GameObject srcBench = GameObject.Find("BenchTop");
             GameObject srcPed = GameObject.Find("GardenPedestal");
-            if (srcPed != null && srcPed.GetComponent<Renderer>() != null)
+            if (srcBench != null && srcBench.GetComponent<Renderer>() != null)
+            {
+                supportY = srcBench.GetComponent<Renderer>().bounds.max.y;
+                potHeight = 0.44f;
+                soilRecess = 0.025f;
+                radiusScale = 0.80f;
+            }
+            else if (srcPed != null && srcPed.GetComponent<Renderer>() != null)
             {
                 supportY = srcPed.GetComponent<Renderer>().bounds.max.y;
             }
@@ -595,7 +614,10 @@ namespace VirtualPlantCaretaker.Evaluation
                 out baselineSoilRenderer,
                 out float baseSoilSurfaceY,
                 out _,
-                out _);
+                out _,
+                potHeight: potHeight,
+                soilRecess: soilRecess,
+                radiusScale: radiusScale);
 
             // Clone Grow Lamp visual rig so BOTH viewports have equivalent visual & illumination cues
             CloneVisualPrimitive("GrowLampBase", comparisonRoot.transform, addBoxCollider: true);
@@ -674,8 +696,17 @@ namespace VirtualPlantCaretaker.Evaluation
             if (proposedMesh != null)
             {
                 JsonUtility.FromJsonOverwrite(JsonUtility.ToJson(proposedMesh), baselineMesh);
+                if (proposedMesh.SpeciesProfile != null)
+                {
+                    baselineMesh.SetSpeciesProfile(proposedMesh.SpeciesProfile);
+                }
+                else
+                {
+                    baselineMesh.SetSpecies(proposedMesh.SpeciesArchetype);
+                }
             }
             baselineMesh.SetSimulation(baselineSimulation);
+            baselineMesh.EnsureVisualControllerForRuntime();
             baselineMesh.RebuildMeshNow();
 
             // Right viewport camera (NO AudioListener to prevent duplicate audio!)

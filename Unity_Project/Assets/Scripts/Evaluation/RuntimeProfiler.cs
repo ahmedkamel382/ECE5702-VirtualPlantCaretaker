@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
+using VirtualPlantCaretaker.Environment;
 using VirtualPlantCaretaker.Geometry;
 using VirtualPlantCaretaker.Simulation;
 using Object = UnityEngine.Object;
@@ -169,12 +170,19 @@ namespace VirtualPlantCaretaker.Evaluation
             PlantConfig sourceCfg = liveSimulation != null && liveSimulation.Config != null
                 ? liveSimulation.Config
                 : PlantConfig.CreateRuntimeDefault();
+            Material[] previewMats = liveProceduralMesh != null && liveProceduralMesh.GetComponent<MeshRenderer>() != null
+                ? liveProceduralMesh.GetComponent<MeshRenderer>().sharedMaterials
+                : null;
+            var previewTemplates = new List<(PlantConfig cfg, SpeciesGeometryProfile profile, PlantSpeciesArchetype archetype, Material[] materials)>
+            {
+                (sourceCfg, liveProceduralMesh != null ? liveProceduralMesh.SpeciesProfile : null, liveProceduralMesh != null ? liveProceduralMesh.SpeciesArchetype : PlantSpeciesArchetype.SunburstHerb, previewMats)
+            };
 
             SpawnScalingPlants(
                 $"Preview_P{plantCount}",
                 Mathf.Max(1, plantCount),
                 "CurrentGeometry_PreM2",
-                sourceCfg,
+                previewTemplates,
                 sharedPotMat,
                 sharedSoilMat,
                 groundY,
@@ -415,7 +423,9 @@ namespace VirtualPlantCaretaker.Evaluation
             string outputDirectoryOverride = null,
             bool forceRunInBackgroundDuringBenchmark = true,
             List<RealTimeCareAction> careSchedule = null,
-            string testLabel = null)
+            string testLabel = null,
+            PlantConfig configOverride = null,
+            string speciesIdOverride = null)
         {
             if (!Application.isPlaying)
             {
@@ -435,7 +445,14 @@ namespace VirtualPlantCaretaker.Evaluation
             string label = !string.IsNullOrWhiteSpace(testLabel)
                 ? testLabel
                 : (careSchedule != null && careSchedule.Count > 0 ? $"Extended_{simulatedDurationSeconds:F0}s_Lifecycle" : $"Short_{simulatedDurationSeconds:F0}s_Regression");
-            activeCoroutine = StartCoroutine(RealTime60xRoutine(Mathf.Max(5f, simulatedDurationSeconds), outputDirectoryOverride, forceRunInBackgroundDuringBenchmark, careSchedule, label));
+            activeCoroutine = StartCoroutine(RealTime60xRoutine(
+                Mathf.Max(5f, simulatedDurationSeconds),
+                outputDirectoryOverride,
+                forceRunInBackgroundDuringBenchmark,
+                careSchedule,
+                label,
+                configOverride,
+                speciesIdOverride));
             return true;
         }
 
@@ -468,25 +485,58 @@ namespace VirtualPlantCaretaker.Evaluation
             bool prevRunInBg = Application.runInBackground;
             if (forceRunInBackground) Application.runInBackground = true;
 
-            // Preserve live plant and single-plant props without mutating or double-counting them
-            GameObject livePlantGo = liveSimulation != null ? liveSimulation.gameObject : null;
-            bool liveWasActive = livePlantGo != null && livePlantGo.activeSelf;
-            bool liveSimWasPaused = liveSimulation != null && liveSimulation.IsPaused;
+            // Preserve ALL live scene plants (1-plant legacy OR 3-plant integrated greenhouse)
+            // plus greenhouse rig and legacy single-plant props without mutating or double-counting them
+            PlantSimulation[] allSceneSims = FindObjectsByType<PlantSimulation>();
+            List<GameObject> hiddenSceneObjects = new List<GameObject>(16);
+            List<bool> hiddenScenePrevActive = new List<bool>(16);
+            List<(PlantSimulation sim, bool wasPaused)> pausedSceneSims = new List<(PlantSimulation, bool)>(4);
 
-            // Hide original single-plant pot, pedestal, and lamp rig during 1/3/9 potted scaling so
-            // all scaling plants sit cleanly on GardenGround (y=0) with zero conflicting legacy props
-            GameObject origPotGo = GameObject.Find("TerracottaPot");
-            GameObject origPedestalGo = GameObject.Find("GardenPedestal");
-            GameObject origLampGo = GameObject.Find("GrowLampRig");
-            bool origPotWasActive = origPotGo != null && origPotGo.activeSelf;
-            bool origPedestalWasActive = origPedestalGo != null && origPedestalGo.activeSelf;
-            bool origLampWasActive = origLampGo != null && origLampGo.activeSelf;
+            // Capture distinct species templates (Config + M2 SpeciesProfile + M2 Materials) BEFORE hiding
+            List<(PlantConfig cfg, SpeciesGeometryProfile profile, PlantSpeciesArchetype archetype, Material[] materials)> speciesTemplates =
+                new List<(PlantConfig, SpeciesGeometryProfile, PlantSpeciesArchetype, Material[])>(4);
 
-            // Capture shared terracotta & soil materials BEFORE hiding the original pot
+            for (int i = 0; i < allSceneSims.Length; i++)
+            {
+                PlantSimulation ps = allSceneSims[i];
+                if (ps == null || ps.name.StartsWith("__ScalingBench", StringComparison.Ordinal)) continue;
+                pausedSceneSims.Add((ps, ps.IsPaused));
+
+                ProceduralPlantMesh pm = ps.GetComponent<ProceduralPlantMesh>();
+                MeshRenderer pmr = ps.GetComponent<MeshRenderer>();
+                PlantConfig pcfg = ps.Config != null ? ps.Config : PlantConfig.CreateRuntimeDefault();
+                SpeciesGeometryProfile pprof = pm != null ? pm.SpeciesProfile : null;
+                PlantSpeciesArchetype parch = pm != null ? pm.SpeciesArchetype : PlantSpeciesArchetype.SunburstHerb;
+                Material[] pmats = pmr != null ? pmr.sharedMaterials : null;
+                speciesTemplates.Add((pcfg, pprof, parch, pmats));
+
+                if (ps.gameObject.activeSelf)
+                {
+                    hiddenSceneObjects.Add(ps.gameObject);
+                    hiddenScenePrevActive.Add(true);
+                }
+            }
+
+            // Capture shared terracotta, soil, and floor materials BEFORE hiding scene props
             FindScenePotAndSoilMaterials(out Material sharedPotMat, out Material sharedSoilMat);
+            Material floorMat = FindSceneFloorMaterial();
             float groundSupportY = ResolveGardenGroundSupportY();
 
+            // Hide legacy single-plant props, integrated GreenhouseEnvironmentRig, and all scene pots
+            string[] hideNames = { "TerracottaPot", "TerracottaPot_Herb", "TerracottaPot_Succulent", "TerracottaPot_Orchid", "GardenPedestal", "GrowLampRig", "GreenhouseEnvironmentRig" };
+            for (int i = 0; i < hideNames.Length; i++)
+            {
+                GameObject hgo = GameObject.Find(hideNames[i]);
+                if (hgo != null && !hiddenSceneObjects.Contains(hgo))
+                {
+                    hiddenSceneObjects.Add(hgo);
+                    hiddenScenePrevActive.Add(hgo.activeSelf);
+                }
+            }
+
             Camera cam = mainCamera != null ? mainCamera : Camera.main;
+            CameraOrbitController orbitCtrl = FindAnyObjectByType<CameraOrbitController>();
+            bool orbitWasEnabled = orbitCtrl != null && orbitCtrl.enabled;
             Vector3 savedCamPos = cam != null ? cam.transform.position : Vector3.zero;
             Quaternion savedCamRot = cam != null ? cam.transform.rotation : Quaternion.identity;
             float savedCamFov = cam != null ? cam.fieldOfView : 45f;
@@ -494,6 +544,14 @@ namespace VirtualPlantCaretaker.Evaluation
             PlantConfig sourceCfg = liveSimulation != null && liveSimulation.Config != null
                 ? liveSimulation.Config
                 : PlantConfig.CreateRuntimeDefault();
+
+            if (speciesTemplates.Count == 0)
+            {
+                Material[] fallbackMats = liveProceduralMesh != null && liveProceduralMesh.GetComponent<MeshRenderer>() != null
+                    ? liveProceduralMesh.GetComponent<MeshRenderer>().sharedMaterials
+                    : null;
+                speciesTemplates.Add((sourceCfg, liveProceduralMesh != null ? liveProceduralMesh.SpeciesProfile : null, PlantSpeciesArchetype.SunburstHerb, fallbackMats));
+            }
 
             bool hasLodAdapter = lodAdapter != null && lodAdapter.SupportsLodControl;
             string[] lodModes = hasLodAdapter ? new[] { "LOD_Auto", "LOD0_Forced" } : new[] { "CurrentGeometry_PreM2" };
@@ -510,17 +568,36 @@ namespace VirtualPlantCaretaker.Evaluation
 
             List<GameObject> spawnedRigs = new List<GameObject>(32);
             List<PlantConfig> clonedConfigs = new List<PlantConfig>(16);
+            GameObject tempScalingFloor = null;
 
             try
             {
-                if (liveSimulation != null) liveSimulation.SetPaused(true);
-                if (livePlantGo != null) livePlantGo.SetActive(false);
-                if (origPotGo != null) origPotGo.SetActive(false);
-                if (origPedestalGo != null) origPedestalGo.SetActive(false);
-                if (origLampGo != null) origLampGo.SetActive(false);
+                for (int i = 0; i < pausedSceneSims.Count; i++)
+                {
+                    if (pausedSceneSims[i].sim != null) pausedSceneSims[i].sim.SetPaused(true);
+                }
+                for (int i = 0; i < hiddenSceneObjects.Count; i++)
+                {
+                    if (hiddenSceneObjects[i] != null) hiddenSceneObjects[i].SetActive(false);
+                }
 
-                // ONE common camera pose keeping all 1/3/9 potted plants cleanly readable in the
-                // central viewport between expanded Left and Right HUD panels
+                // Ensure a clean ground plane exists at y=supportY when GreenhouseEnvironmentRig is hidden
+                if (GameObject.Find("GardenGround") == null)
+                {
+                    tempScalingFloor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                    tempScalingFloor.name = "__ScalingBenchFloor__";
+                    tempScalingFloor.hideFlags = HideFlags.HideAndDontSave;
+                    tempScalingFloor.transform.position = new Vector3(0f, groundSupportY - 0.05f, 0f);
+                    tempScalingFloor.transform.localScale = new Vector3(16f, 0.10f, 16f);
+                    Renderer flrRend = tempScalingFloor.GetComponent<Renderer>();
+                    if (flrRend != null && floorMat != null) flrRend.sharedMaterial = floorMat;
+                    Collider flrCol = tempScalingFloor.GetComponent<Collider>();
+                    if (flrCol != null) Destroy(flrCol);
+                }
+
+                // ONE common camera pose keeping all 1/3/9 potted plants cleanly readable at 7.0-9.3m
+                // (> 6.5m M2 LOD0 threshold so LOD_Auto genuinely switches to LOD1 vs LOD0_Forced at LOD0)
+                if (orbitCtrl != null) orbitCtrl.enabled = false;
                 if (cam != null)
                 {
                     ApplyCommonScalingCameraPose(cam);
@@ -557,7 +634,7 @@ namespace VirtualPlantCaretaker.Evaluation
                         runId,
                         item.plantCount,
                         item.lodMode,
-                        sourceCfg,
+                        speciesTemplates,
                         sharedPotMat,
                         sharedSoilMat,
                         groundSupportY,
@@ -710,6 +787,11 @@ namespace VirtualPlantCaretaker.Evaluation
                 isRecordingSamples = false;
                 activeRunSamples = null;
                 CleanupSpawnedPlants(spawnedRigs, clonedConfigs);
+                if (tempScalingFloor != null)
+                {
+                    Destroy(tempScalingFloor);
+                    tempScalingFloor = null;
+                }
 
                 if (cam != null)
                 {
@@ -717,11 +799,15 @@ namespace VirtualPlantCaretaker.Evaluation
                     cam.transform.rotation = savedCamRot;
                     cam.fieldOfView = savedCamFov;
                 }
-                if (origPotGo != null) origPotGo.SetActive(origPotWasActive);
-                if (origPedestalGo != null) origPedestalGo.SetActive(origPedestalWasActive);
-                if (origLampGo != null) origLampGo.SetActive(origLampWasActive);
-                if (livePlantGo != null) livePlantGo.SetActive(liveWasActive);
-                if (liveSimulation != null) liveSimulation.SetPaused(liveSimWasPaused);
+                if (orbitCtrl != null) orbitCtrl.enabled = orbitWasEnabled;
+                for (int i = hiddenSceneObjects.Count - 1; i >= 0; i--)
+                {
+                    if (hiddenSceneObjects[i] != null) hiddenSceneObjects[i].SetActive(hiddenScenePrevActive[i]);
+                }
+                for (int i = 0; i < pausedSceneSims.Count; i++)
+                {
+                    if (pausedSceneSims[i].sim != null) pausedSceneSims[i].sim.SetPaused(pausedSceneSims[i].wasPaused);
+                }
                 Application.runInBackground = prevRunInBg;
 
                 benchmarkInProgress = false;
@@ -735,22 +821,29 @@ namespace VirtualPlantCaretaker.Evaluation
             string outputDirectoryOverride,
             bool forceRunInBackground,
             List<RealTimeCareAction> careSchedule,
-            string testLabel)
+            string testLabel,
+            PlantConfig configOverride = null,
+            string speciesIdOverride = null)
         {
             ResolveReferences();
             bool prevRunInBg = Application.runInBackground;
             if (forceRunInBackground) Application.runInBackground = true;
 
-            PlantConfig sourceCfg = liveSimulation != null && liveSimulation.Config != null
-                ? liveSimulation.Config
-                : PlantConfig.CreateRuntimeDefault();
-            ConfigProvenanceInfo prov = PlantConfigProvenance.Inspect(sourceCfg, "DefaultPlantConfig");
+            PlantConfig sourceCfg = configOverride != null
+                ? configOverride
+                : (liveSimulation != null && liveSimulation.Config != null
+                    ? liveSimulation.Config
+                    : PlantConfig.CreateRuntimeDefault());
+            string resolvedSpeciesId = !string.IsNullOrWhiteSpace(speciesIdOverride)
+                ? speciesIdOverride
+                : (configOverride != null ? configOverride.name : "DefaultPlantConfig");
+            ConfigProvenanceInfo prov = PlantConfigProvenance.Inspect(sourceCfg, resolvedSpeciesId);
 
             RealTime60xComparisonReport report = new RealTime60xComparisonReport
             {
                 testLabel = testLabel,
                 generatedUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
-                speciesId = "DefaultPlantConfig",
+                speciesId = resolvedSpeciesId,
                 configAssetName = prov.configAssetName,
                 configParameterFingerprintSha256 = prov.parameterFingerprintSha256,
                 targetSimulatedDurationSeconds = simulatedDurationSeconds
@@ -853,12 +946,14 @@ namespace VirtualPlantCaretaker.Evaluation
 
                     bool ok = fails.Count == 0;
                     report.failureReasons = ok ? "none" : string.Join("; ", fails);
-                    report.verificationStatus = ok ? "PARTIAL_RUNTIME60X_PASS_RK4_BLOCKED" : "FAIL";
+                    report.verificationStatus = ok ? "PASS" : "FAIL";
+                    report.blockedSubtests = string.Empty;
                     report.limitations =
                         "Real-time 1x vs 60x uses PlantSimulation.Update() with Unity Time.deltaTime; 60x frames trigger internal " +
                         "sub-stepping at maxStep=0.25s while 1x steps at frame deltaTime (~0.005-0.016s). Scheduled care is dispatched " +
                         "inside OnSimulationTicked (overshoot bounded by maxStep=0.25s at 60x), recording explicit pre_care and post_care " +
-                        "snapshots at identical sim timestamps for event-aware resampling. RK4_vs_Euler remains BLOCKED by Member 1.";
+                        "snapshots at identical sim timestamps for event-aware resampling. Offline Euler vs. RK4 solver accuracy is " +
+                        "evaluated separately in Scientific 30 Scenario 08 and euler_vs_rk4_comparison.csv.";
 
                     if (!string.IsNullOrWhiteSpace(outputDirectoryOverride))
                     {
@@ -1243,9 +1338,24 @@ namespace VirtualPlantCaretaker.Evaluation
         public static void ApplyCommonScalingCameraPose(Camera cam)
         {
             if (cam == null) return;
-            cam.fieldOfView = 45f;
-            cam.transform.position = new Vector3(0f, 3.75f, -6.15f);
-            cam.transform.LookAt(new Vector3(0f, 0.58f, 0.0f));
+            cam.fieldOfView = 42f;
+            cam.transform.position = new Vector3(0f, 4.15f, -7.25f);
+            cam.transform.LookAt(new Vector3(0f, 0.55f, 0.0f));
+        }
+
+        private static Material FindSceneFloorMaterial()
+        {
+            string[] candidates = { "GreenhouseFloor", "GardenGround" };
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                GameObject go = GameObject.Find(candidates[i]);
+                if (go != null)
+                {
+                    Renderer r = go.GetComponent<Renderer>();
+                    if (r != null && r.sharedMaterial != null) return r.sharedMaterial;
+                }
+            }
+            return null;
         }
 
         private static float ResolveGardenGroundSupportY()
@@ -1254,6 +1364,12 @@ namespace VirtualPlantCaretaker.Evaluation
             if (ground != null)
             {
                 Renderer r = ground.GetComponent<Renderer>();
+                if (r != null) return r.bounds.max.y;
+            }
+            GameObject ghFloor = GameObject.Find("GreenhouseFloor");
+            if (ghFloor != null)
+            {
+                Renderer r = ghFloor.GetComponent<Renderer>();
                 if (r != null) return r.bounds.max.y;
             }
             return 0.0f;
@@ -1281,7 +1397,7 @@ namespace VirtualPlantCaretaker.Evaluation
             string runId,
             int count,
             string lodMode,
-            PlantConfig sourceCfg,
+            List<(PlantConfig cfg, SpeciesGeometryProfile profile, PlantSpeciesArchetype archetype, Material[] materials)> speciesTemplates,
             Material potMaterial,
             Material soilMaterial,
             float supportY,
@@ -1311,13 +1427,6 @@ namespace VirtualPlantCaretaker.Evaluation
             const float spacingZ = 1.25f;
             float rimClearance = count > 1 ? (spacingX - 2f * OpenPotPresentation.DefaultOuterRimRadius) : -1f;
 
-            Material[] sourceMaterials = null;
-            if (liveProceduralMesh != null)
-            {
-                MeshRenderer liveMr = liveProceduralMesh.GetComponent<MeshRenderer>();
-                if (liveMr != null) sourceMaterials = liveMr.sharedMaterials;
-            }
-
             Dictionary<int, int> lodCounts = new Dictionary<int, int>();
 
             for (int i = 0; i < count; i++)
@@ -1326,6 +1435,8 @@ namespace VirtualPlantCaretaker.Evaluation
                 int c = i % cols;
                 float x = (c - (cols - 1) * 0.5f) * spacingX;
                 float z = (r - (rows - 1) * 0.5f) * spacingZ;
+
+                var tpl = speciesTemplates[i % speciesTemplates.Count];
 
                 // 1. Spawn dedicated open terracotta pot + recessed soil seated flush on GardenGround (supportY)
                 Vector3 potSupportPos = new Vector3(x, supportY, z);
@@ -1344,7 +1455,7 @@ namespace VirtualPlantCaretaker.Evaluation
                 spawnedRigs.Add(potRoot);
 
                 // 2. Spawn procedural plant rooted directly on the pot's recessed soil center
-                PlantConfig cfgClone = Object.Instantiate(sourceCfg);
+                PlantConfig cfgClone = Object.Instantiate(tpl.cfg);
                 cfgClone.hideFlags = HideFlags.HideAndDontSave;
                 clonedConfigs.Add(cfgClone);
 
@@ -1354,9 +1465,9 @@ namespace VirtualPlantCaretaker.Evaluation
 
                 go.AddComponent<MeshFilter>();
                 MeshRenderer mr = go.AddComponent<MeshRenderer>();
-                if (sourceMaterials != null && sourceMaterials.Length > 0)
+                if (tpl.materials != null && tpl.materials.Length > 0)
                 {
-                    mr.sharedMaterials = sourceMaterials;
+                    mr.sharedMaterials = tpl.materials;
                 }
 
                 PlantSimulation sim = go.AddComponent<PlantSimulation>();
@@ -1370,6 +1481,14 @@ namespace VirtualPlantCaretaker.Evaluation
 
                 ProceduralPlantMesh mesh = go.AddComponent<ProceduralPlantMesh>();
                 mesh.SetSimulation(sim);
+                if (tpl.profile != null)
+                {
+                    mesh.SetSpeciesProfile(tpl.profile);
+                }
+                else
+                {
+                    mesh.SetSpecies(tpl.archetype);
+                }
 
                 if (lodAdapter != null && lodAdapter.SupportsLodControl)
                 {
