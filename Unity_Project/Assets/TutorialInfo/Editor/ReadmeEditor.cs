@@ -141,11 +141,17 @@ sealed partial class ReadmeEditor : Editor
 
     public override VisualElement CreateInspectorGUI()
     {
-        var readme = (Readme)target;
-
         VisualElement root = new();
-        root.styleSheets.Add(readme.commonStyle);
-        root.styleSheets.Add(EditorGUIUtility.isProSkin ? readme.darkStyle : readme.lightStyle);
+        var readme = target as Readme;
+        if (readme == null)
+            return root;
+
+        if (readme.commonStyle != null)
+            root.styleSheets.Add(readme.commonStyle);
+
+        var themeStyle = EditorGUIUtility.isProSkin ? readme.darkStyle : readme.lightStyle;
+        if (themeStyle != null)
+            root.styleSheets.Add(themeStyle);
 
         VisualElement ChainWithClass(VisualElement created, string className)
         {
@@ -156,30 +162,37 @@ sealed partial class ReadmeEditor : Editor
         //Header
         VisualElement title = new();
         title.AddToClassList("title");
-        title.Add(ChainWithClass(new Image { image = readme.icon }, "title__icon"));
-        title.Add(ChainWithClass(new Label(readme.title), "title__text"));
+        if (readme.icon != null)
+            title.Add(ChainWithClass(new Image { image = readme.icon }, "title__icon"));
+        title.Add(ChainWithClass(new Label(readme.title ?? string.Empty), "title__text"));
         root.Add(title);
 
         //Content
-        foreach (var section in readme.sections)
+        if (readme.sections != null)
         {
-            VisualElement part = new();
-            part.AddToClassList("section");
-
-            if (!string.IsNullOrEmpty(section.heading))
-                part.Add(ChainWithClass(new Label(section.heading), "section__header"));
-
-            if (!string.IsNullOrEmpty(section.text))
-                part.Add(ChainWithClass(new Label(section.text), "section__body"));
-
-            if (!string.IsNullOrEmpty(section.linkText))
+            foreach (var section in readme.sections)
             {
-                var link = ChainWithClass(new Label(section.linkText), "section__link");
-                link.RegisterCallback<ClickEvent, string>((_, url) => Application.OpenURL(url), section.url);
-                part.Add(link);
-            }
+                if (section == null)
+                    continue;
 
-            root.Add(part);
+                VisualElement part = new();
+                part.AddToClassList("section");
+
+                if (!string.IsNullOrEmpty(section.heading))
+                    part.Add(ChainWithClass(new Label(section.heading), "section__header"));
+
+                if (!string.IsNullOrEmpty(section.text))
+                    part.Add(ChainWithClass(new Label(section.text), "section__body"));
+
+                if (!string.IsNullOrEmpty(section.linkText))
+                {
+                    var link = ChainWithClass(new Label(section.linkText), "section__link");
+                    link.RegisterCallback<ClickEvent, string>((_, url) => Application.OpenURL(url), section.url);
+                    part.Add(link);
+                }
+
+                root.Add(part);
+            }
         }
 
         var button = new Button(RemoveTutorial) { text = "Remove Readme Assets" };
