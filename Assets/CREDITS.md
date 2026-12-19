@@ -8,18 +8,18 @@ All core 3D plant geometry, procedural materials, synthesized audio cues, and ru
 
 ## Original Procedural Assets (Team Implementation)
 
-| Asset | Module | Description | License |
+| Asset | Module / Branch | Description | License |
 | --- | --- | --- | --- |
-| Procedural 3D Plant Mesh (stem, phyllotactic branches, articulated leaf blades, blooming flower crown) | `Unity_Project/Assets/Scripts/Geometry/ProceduralPlantMesh.cs` | Dynamically constructed `UnityEngine.Mesh` driven by growth $G(t)$, turgor/moisture $M(t)$, and health $H(t)$. | Original (Academic Submission) |
+| Procedural 3D Multi-Species Plant Geometry & 4-Pass URP 17.7 Forward+ Foliage Shader (Sunburst Herb, Desert Succulent volumetric rosette, Shade Orchid bilateral blossoms, 3-level LOD, `FoliageWindURP.shader` & `.mat` presets) | Member 2 — `Unity_Project/Assets/Scripts/Geometry/`, `Unity_Project/Assets/Shaders/` (`feat/m2-geometry`, zero external plant 3D models) | 100% custom C# `UnityEngine.Mesh` synthesis and custom URP HLSL wind/subsurface shader driven by $G(t), M(t), N(t), H(t)$. | Original (Academic Submission) |
+| Procedural Care Feedback Particle Systems, Highlight Rings & Procedural Particle Textures (`SoftCircleParticle`, `SparkleStarParticle`, `LeafParticle`, `InteractionRingGlow` PNGs + URP particle/ring materials & prefabs) | Member 3 — `Unity_Project/Assets/Scripts/Interaction/`, `Unity_Project/Assets/Prefabs/Interaction/` (`feat/m3-interaction`, zero external VFX art assets) | 100% procedurally synthesized textures (`CareFeedbackVFX.Create*Texture`), URP transparent/additive materials, and burst/ring prefabs generated in C#. | Original (Academic Submission) |
 | Procedural Garden Environment (ground, pedestal, terracotta pot, soil disc, grow-lamp rig) | `Unity_Project/Assets/Scripts/Editor/GardenSceneBuilder.cs` | Unity primitives configured with URP Lit materials. | Original |
 | Synthesized Audio Clips (ambient wind, water splash, fertilizer chime, prune snip, lamp click, FSM chimes) | `Unity_Project/Assets/Scripts/Environment/GardenAudioManager.cs` | Runtime 44.1 kHz PCM waveform synthesis via `AudioClip.Create`. | Original |
-| Care Feedback Particle Systems (water droplets, nutrient sparkles, prune flecks) | `Unity_Project/Assets/Scripts/Interaction/GardenInteractionController.cs` | Procedural URP `ParticleSystem` bursts. | Original |
 
 ---
 
-## Third-Party CC0 Assets (Background Dressing / Optional Audio)
+## Third-Party CC0 Assets (Member 4 Optional Greenhouse Dressing / Audio Only)
 
-Whenever a teammate adds any optional CC0 background texture (e.g., Poly Haven PBR clay/wood/soil), exterior prop (e.g., Kenney Nature Kit), or CC0 audio loop (e.g., Freesound) into `Unity_Project/Assets/`, record every asset below before merging to `main`:
+External CC0 credit slots below are strictly reserved for Member 4's optional greenhouse background PBR textures (e.g., Poly Haven clay/wood/soil), distant exterior props (e.g., Kenney Nature Kit), or ambient audio loops (e.g., Freesound). **Never import external plant 3D models or non-CC0 assets.** Record every added external asset below before merging to `main`:
 
 | Asset Name | Author / Source | Direct URL | License | Usage in Project |
 | --- | --- | --- | --- | --- |
