@@ -14,15 +14,15 @@ An interactive 3D Functional–Structural Plant Model (FSPM) and virtual plant c
 
 ## Team & Collaborators (5-Student Pure-Unity Team)
 
-| Role | Full Name | GitHub Handle | Access | Status | Feature Branch |
-| :---: | :--- | :--- | :--- | :--- | :--- |
-| **Member 1** | **Roaa Ahmed** | [`@roaaahmed6677-bot`](https://github.com/roaaahmed6677-bot) | Push (`write`) | Active | `feat/m1-simulation` |
-| **Member 2** | **Ahmed Khalid** | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | Admin / Owner | Active | `feat/m2-geometry` |
-| **Member 3** | **Omar Abdel Nasser** | [`@amorycr`](https://github.com/AmoryCR) | Push (`write`) | Active | `feat/m3-interaction` |
-| **Member 4** | **Hazem Taha** | [`@hazemt05`](https://github.com/hazemt05) | Push (`write`) | Active | `feat/m4-environment` |
-| **Member 5** | **Bassel Adel** | [`@Basselad`](https://github.com/Basselad) | Push (`write`) | Active | `feat/m5-eval-ui` |
+| Role | Full Name | Student ID | GitHub Handle | Access | Branch Status *(4-Branch Unity Verified)* | Feature Branch |
+| :---: | :--- | :---: | :--- | :--- | :--- | :--- |
+| **Member 1** | **Roaa Ahmed Omran** | `221005006` | [`@roaaahmed6677-bot`](https://github.com/roaaahmed6677-bot) | Push (`write`) | PR #2 Open *(Small Polish Before Merge)* | `feat/m1-simulation` |
+| **Member 2** | **Ahmed Khalid** | `231005397` | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | Admin / Owner | Feature Complete & Verified *(Ready for PR)* | `feat/m2-geometry` |
+| **Member 3** | **Omar Abdel Nasser** | `221006892` | [`@amorycr`](https://github.com/AmoryCR) | Push (`write`) | Feature Complete & Verified *(Ready for PR)* | `feat/m3-interaction` |
+| **Member 4** | **Hazem Taha** | `221006723` | [`@hazemt05`](https://github.com/hazemt05) | Push (`write`) | Feature Complete & Verified *(Ready to Re-open PR)* | `feat/m4-environment` |
+| **Member 5** | **Bassel Adel** | *Pending* | [`@Basselad`](https://github.com/Basselad) | Push (`write`) | Upcoming Integration, HUD & Live GPU FPS | `feat/m5-eval-ui` |
 
-> **All 5 team members are active on GitHub** and work directly in **Unity 6.7 LTS + C#** on their own isolated folders and feature branches. No single member is assigned solely to the paper or video—each member maintains `docs/MemberX_Report.md`, and the final deliverables are assembled collectively.
+> **2-Tier CI Active on `main`:** Every PR runs GitHub Actions **`CI Guardrails`** (`.github/workflows/ci-guardrails.yml` via `Tools/ci_guardrails.py`), and teammates can run the full local Unity `6000.7.0f1` verification suite before opening/merging any PR via `powershell -ExecutionPolicy Bypass -File Tools\run_unity_ci.ps1`. See [docs/PROJECT_EXECUTION_PLAN.md](./docs/PROJECT_EXECUTION_PLAN.md) Section 2A for locked integration contracts and GitHub branch-protection setup.
 
 ---
 
