@@ -1,0 +1,113 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 82ca187042f47754e9ca7f49a552aa59, type: 3}
+  m_Name: OrchidGeometryProfile
+  m_EditorClassIdentifier: Assembly-CSharp::VirtualPlantCaretaker.Geometry.SpeciesGeometryProfile
+  archetype: 2
+  displayName: Shade Orchid
+  minStemHeight: 0.22
+  maxStemHeight: 1.28
+  minStemBaseRadius: 0.01
+  maxStemBaseRadius: 0.028
+  stemTipRadiusRatio: 0.32
+  stemTaperCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.5
+      value: 0.68
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 0.32
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  phototropismBendStrength: 0.32
+  potFootprintRadius: 0.44
+  goldenAngleDegrees: 137.508
+  maxBranchCount: 0
+  leavesPerBranch: 0
+  maxDirectStemLeaves: 6
+  succulentRosetteTiers: 4
+  succulentMaxRosetteLeaves: 26
+  succulentLeafThickness: 0.036
+  succulentBloomSpireHeight: 0.38
+  orchidBasalStrapLeafCount: 5
+  orchidArchCurvature: 0.62
+  orchidBlossomNodes: 4
+  maxLeafLength: 0.42
+  maxLeafWidth: 0.165
+  midribVFoldDegrees: 22
+  maxTurgorDroopDegrees: 48
+  petalCount: 6
+  maxPetalLength: 0.155
+  maxPetalWidth: 0.088
+  useBilateralLabellum: 1
+  healthyStemColor: {r: 0.2, g: 0.44, b: 0.22, a: 1}
+  wiltedStemColor: {r: 0.45, g: 0.38, b: 0.23, a: 1}
+  healthyLeafColor: {r: 0.14, g: 0.5, b: 0.24, a: 1}
+  chlorosisLeafColor: {r: 0.65, g: 0.66, b: 0.22, a: 1}
+  droughtLeafColor: {r: 0.52, g: 0.4, b: 0.19, a: 1}
+  rootRotLeafColor: {r: 0.26, g: 0.29, b: 0.15, a: 1}
+  healthyPetalColor: {r: 0.92, g: 0.72, b: 0.96, a: 1}
+  stressedPetalColor: {r: 0.56, g: 0.44, b: 0.52, a: 1}
+  labellumAccentColor: {r: 0.76, g: 0.12, b: 0.46, a: 1}
+  lod0MaxDistance: 6.5
+  lod1MaxDistance: 12
+  lod0High:
+    stemRadialSegments: 8
+    stemSpineSteps: 16
+    branchRadialSegments: 5
+    branchSpineSteps: 4
+    leafLengthSegments: 5
+    leafWidthSegments: 2
+    petalLengthSegments: 4
+    organDensityScale: 1
+  lod1Medium:
+    stemRadialSegments: 6
+    stemSpineSteps: 10
+    branchRadialSegments: 4
+    branchSpineSteps: 3
+    leafLengthSegments: 3
+    leafWidthSegments: 2
+    petalLengthSegments: 3
+    organDensityScale: 0.78
+  lod2Low:
+    stemRadialSegments: 4
+    stemSpineSteps: 6
+    branchRadialSegments: 3
+    branchSpineSteps: 2
+    leafLengthSegments: 2
+    leafWidthSegments: 1
+    petalLengthSegments: 2
+    organDensityScale: 0.56

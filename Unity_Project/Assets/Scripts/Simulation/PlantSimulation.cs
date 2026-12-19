@@ -4,9 +4,6 @@ using UnityEngine;
 
 namespace VirtualPlantCaretaker.Simulation
 {
-    /// <summary>
-    /// Discrete botanical lifecycle states driven deterministically by growth G(t) and health H(t).
-    /// </summary>
     public enum PlantState
     {
         Seedling = 0,
@@ -17,9 +14,19 @@ namespace VirtualPlantCaretaker.Simulation
         Dormant = 5
     }
 
-    /// <summary>
-    /// Immutable snapshot of plant biological state variables at a point in time.
-    /// </summary>
+    public enum IntegrationMethod
+    {
+        Euler = 0,
+        RK4 = 1
+    }
+
+    public enum CareType
+    {
+        Water = 0,
+        Fertilize = 1,
+        Prune = 2
+    }
+
     [Serializable]
     public struct PlantStateSnapshot
     {
@@ -32,9 +39,6 @@ namespace VirtualPlantCaretaker.Simulation
         public PlantState state;
     }
 
-    /// <summary>
-    /// Deterministic audit entry recorded on every FSM state transition.
-    /// </summary>
     [Serializable]
     public struct StateTransitionRecord
     {
@@ -55,10 +59,17 @@ namespace VirtualPlantCaretaker.Simulation
         }
     }
 
-    /// <summary>
-    /// Pluggable dynamics interface allowing clean runtime toggling between
-    /// the Proposed coupled ODE model and an unregulated Baseline model.
-    /// </summary>
+    /// <summary>Emitted every time a care action is applied (for VFX, audio, HUD, telemetry).</summary>
+    [Serializable]
+    public struct CareActionRecord
+    {
+        public float simulationTime;
+        public CareType type;
+        public bool beneficial;
+        public float magnitude;
+    }
+
+    /// <summary>Pluggable dynamics interface for the Proposed vs. Baseline comparison.</summary>
     public interface IPlantDynamicsModel
     {
         string ModelName { get; }
@@ -75,8 +86,9 @@ namespace VirtualPlantCaretaker.Simulation
     }
 
     /// <summary>
-    /// Continuous coupled differential/Euler plant biology simulation and deterministic FSM.
-    /// Owned by Member 1 (Plant Biology &amp; Environment Model).
+    /// Coupled ODE plant physiology (M, L, N, H, G) with Euler / RK4 integration, sub-stepping,
+    /// species stress rules, phototropism light direction and FSM.
+    /// Owned by Member 1 (Plant Physiology Engine).
     /// </summary>
     public class PlantSimulation : MonoBehaviour
     {
@@ -87,6 +99,7 @@ namespace VirtualPlantCaretaker.Simulation
         [SerializeField] private float timeScale = 1f;
         [SerializeField] private bool useBaselineMode = false;
         [SerializeField] private bool pauseSimulation = false;
+        [SerializeField] private IntegrationMethod integrationMethod = IntegrationMethod.RK4;
 
         [Header("Live Biological State (Read-Only)")]
         [SerializeField, Range(0f, 1f)] private float moisture = 0.58f;
@@ -98,11 +111,26 @@ namespace VirtualPlantCaretaker.Simulation
 
         private float simulationTime;
         private float targetExternalLight = 0.65f;
+        private Vector3 dominantLightDir = Vector3.up;
+        private float scorchTimer;
         private IPlantDynamicsModel baselineModel;
-        private readonly List<StateTransitionRecord> transitionLog = new List<StateTransitionRecord>(64);
+        private PlantStateMachine stateMachine;
 
         public event Action<StateTransitionRecord> OnStateChanged;
         public event Action<PlantStateSnapshot> OnSimulationTicked;
+        public event Action<CareActionRecord> OnCareApplied;
+
+        private PlantStateMachine Machine
+        {
+            get
+            {
+                if (stateMachine == null)
+                {
+                    stateMachine = new PlantStateMachine();
+                }
+                return stateMachine;
+            }
+        }
 
         public PlantConfig Config => config;
         public float Moisture => moisture;
@@ -119,10 +147,23 @@ namespace VirtualPlantCaretaker.Simulation
         public bool UseBaselineMode => useBaselineMode;
         public bool IsPaused => pauseSimulation;
         public float TargetExternalLight => targetExternalLight;
-        public IReadOnlyList<StateTransitionRecord> TransitionLog => transitionLog;
+        public IntegrationMethod Integrator => integrationMethod;
+
+        /// <summary>Unit vector pointing from the plant toward the dominant light (sun + grow lamp).</summary>
+        public Vector3 DominantLightDir => dominantLightDir;
+
+        /// <summary>True when light has stayed above the species scorch threshold long enough.</summary>
+        public bool IsScorching => config != null && scorchTimer >= config.lightScorchDelaySeconds
+                                   && lightExposure > config.lightScorchThreshold;
+
+        /// <summary>Remaining scorch timer (simulated seconds), exposed for the save system.</summary>
+        public float ScorchTimer => scorchTimer;
+
+        public IReadOnlyList<StateTransitionRecord> TransitionLog => Machine.History;
+        public IReadOnlyList<StateTransitionRecord> TransitionHistory => Machine.History;
         public string ActiveModelName => useBaselineMode && baselineModel != null
             ? baselineModel.ModelName
-            : "Proposed Coupled ODE Model";
+            : "Proposed Coupled ODE Model (" + integrationMethod + ")";
 
         private void Awake()
         {
@@ -139,25 +180,16 @@ namespace VirtualPlantCaretaker.Simulation
             }
 
             float dt = Time.deltaTime * Mathf.Max(0f, timeScale);
-            if (dt <= 0f)
+            if (dt > 0f)
             {
-                return;
-            }
-
-            // Sub-step large time-scale ticks (e.g., 60x) to keep explicit Euler integration numerically stable.
-            const float maxStep = 0.25f;
-            float remaining = dt;
-            while (remaining > 0f)
-            {
-                float step = Mathf.Min(remaining, maxStep);
-                StepSimulation(step);
-                remaining -= step;
+                StepSimulation(dt);
             }
         }
 
-        /// <summary>
-        /// Assigns a PlantConfig asset programmatically (used by SceneBuilder and tests).
-        /// </summary>
+        // ------------------------------------------------------------------
+        // Setup / control API
+        // ------------------------------------------------------------------
+
         public void SetConfig(PlantConfig newConfig, bool resetState = false)
         {
             config = newConfig;
@@ -168,21 +200,20 @@ namespace VirtualPlantCaretaker.Simulation
             }
         }
 
-        /// <summary>
-        /// Registers an IPlantDynamicsModel implementation for Baseline comparisons.
-        /// </summary>
         public void RegisterBaselineModel(IPlantDynamicsModel model)
         {
             baselineModel = model;
         }
 
-        /// <summary>
-        /// Switches between the Proposed coupled model and the Fixed/Unregulated Baseline model.
-        /// </summary>
         public void SetBaselineMode(bool enabled)
         {
             ResolveBaselineModel();
             useBaselineMode = enabled;
+        }
+
+        public void SetIntegrationMethod(IntegrationMethod method)
+        {
+            integrationMethod = method;
         }
 
         public void SetTimeScale(float newTimeScale)
@@ -195,19 +226,36 @@ namespace VirtualPlantCaretaker.Simulation
             pauseSimulation = paused;
         }
 
+        /// <summary>Sets the total target light L_target in [0, 1] (kept for compatibility).</summary>
         public void SetExternalLight(float normalizedLight)
         {
             targetExternalLight = Mathf.Clamp01(normalizedLight);
         }
 
         /// <summary>
-        /// Resets biological variables and transition history to deterministic initial conditions.
+        /// Sets target light from sun + grow lamp and computes the phototropism direction.
+        /// Direction vectors point from the plant toward each light source.
         /// </summary>
+        public void SetLightSources(float sunIntensity, Vector3 towardSun, float lampIntensity, Vector3 towardLamp)
+        {
+            float sun = Mathf.Clamp01(sunIntensity);
+            float lamp = Mathf.Clamp01(lampIntensity);
+            targetExternalLight = Mathf.Clamp01(sun + lamp);
+
+            Vector3 weighted = Vector3.zero;
+            if (towardSun.sqrMagnitude > 1e-6f) weighted += towardSun.normalized * sun;
+            if (towardLamp.sqrMagnitude > 1e-6f) weighted += towardLamp.normalized * lamp;
+            if (weighted.sqrMagnitude > 1e-6f)
+            {
+                dominantLightDir = weighted.normalized;
+            }
+        }
+
         public void ResetSimulation(bool applyInitialValues = true)
         {
             EnsureConfig();
             simulationTime = 0f;
-            transitionLog.Clear();
+            scorchTimer = 0f;
 
             if (applyInitialValues)
             {
@@ -219,13 +267,11 @@ namespace VirtualPlantCaretaker.Simulation
                 growth = Mathf.Max(0f, config.initialGrowth);
             }
 
-            currentState = DetermineNextState(currentState, out _);
+            Machine.Reset(config, GetSnapshot(), DescribePrimaryStressor());
+            currentState = Machine.Current;
             OnSimulationTicked?.Invoke(GetSnapshot());
         }
 
-        /// <summary>
-        /// Overrides state variables directly for controlled benchmark scenario initialization.
-        /// </summary>
         public void ConfigureScenarioState(
             float startMoisture,
             float startLight,
@@ -235,20 +281,23 @@ namespace VirtualPlantCaretaker.Simulation
         {
             EnsureConfig();
             simulationTime = 0f;
-            transitionLog.Clear();
+            scorchTimer = 0f;
             moisture = Mathf.Clamp01(startMoisture);
             lightExposure = Mathf.Clamp01(startLight);
             targetExternalLight = lightExposure;
             nutrients = Mathf.Clamp01(startNutrients);
             health = Mathf.Clamp01(startHealth);
             growth = Mathf.Max(0f, startGrowth);
-            currentState = DetermineNextState(PlantState.Seedling, out _);
+
+            Machine.Reset(config, GetSnapshot(), DescribePrimaryStressor());
+            currentState = Machine.Current;
             OnSimulationTicked?.Invoke(GetSnapshot());
         }
 
-        /// <summary>
-        /// Advances the continuous ODE model and evaluates deterministic FSM transitions by dt seconds.
-        /// </summary>
+        // ------------------------------------------------------------------
+        // Time stepping (sub-stepped for numerical stability at 1x / 10x / 60x)
+        // ------------------------------------------------------------------
+
         public void StepSimulation(float dt)
         {
             if (dt <= 0f)
@@ -257,13 +306,27 @@ namespace VirtualPlantCaretaker.Simulation
             }
 
             EnsureConfig();
-            simulationTime += dt;
+            float maxStep = Mathf.Max(0.005f, config.maxSubStep);
+            int steps = Mathf.Clamp(Mathf.CeilToInt(dt / maxStep), 1, 2000);
+            float h = dt / steps;
+
+            for (int i = 0; i < steps; i++)
+            {
+                SubStep(h);
+            }
+
+            OnSimulationTicked?.Invoke(GetSnapshot());
+        }
+
+        private void SubStep(float h)
+        {
+            simulationTime += h;
 
             if (useBaselineMode && baselineModel != null)
             {
                 baselineModel.Step(
                     config,
-                    dt,
+                    h,
                     targetExternalLight,
                     ref moisture,
                     ref lightExposure,
@@ -273,16 +336,16 @@ namespace VirtualPlantCaretaker.Simulation
             }
             else
             {
-                StepProposedCoupledModel(dt);
+                StepProposed(h);
             }
 
             EvaluateStateTransitions();
-            OnSimulationTicked?.Invoke(GetSnapshot());
         }
 
-        /// <summary>
-        /// Applies watering care action. Returns true if soil could meaningfully accept water.
-        /// </summary>
+        // ------------------------------------------------------------------
+        // Care actions
+        // ------------------------------------------------------------------
+
         public bool ApplyWater(float multiplier = 1f)
         {
             EnsureConfig();
@@ -292,19 +355,15 @@ namespace VirtualPlantCaretaker.Simulation
 
             if (!useBaselineMode && moisture > config.moistureOverwaterThreshold)
             {
-                // Immediate mild root oxygen penalty if user floods already saturated soil.
                 float excess = moisture - config.moistureOverwaterThreshold;
                 health = Mathf.Clamp01(health - excess * 0.12f);
             }
 
-            EvaluateStateTransitions();
-            OnSimulationTicked?.Invoke(GetSnapshot());
-            return !wasAlreadySaturated;
+            bool beneficial = !wasAlreadySaturated;
+            FinishCareAction(CareType.Water, beneficial, delta);
+            return beneficial;
         }
 
-        /// <summary>
-        /// Applies fertilizer nutrient boost. Returns true if soil needed nutrients.
-        /// </summary>
         public bool ApplyFertilizer(float multiplier = 1f)
         {
             EnsureConfig();
@@ -314,18 +373,14 @@ namespace VirtualPlantCaretaker.Simulation
 
             if (!useBaselineMode && nutrients > 0.95f)
             {
-                // Slight fertilizer burn penalty when over-concentrated.
                 health = Mathf.Clamp01(health - 0.03f);
             }
 
-            EvaluateStateTransitions();
-            OnSimulationTicked?.Invoke(GetSnapshot());
-            return !wasAlreadyMax;
+            bool beneficial = !wasAlreadyMax;
+            FinishCareAction(CareType.Fertilize, beneficial, delta);
+            return beneficial;
         }
 
-        /// <summary>
-        /// Prunes wilted foliage and aerates roots to boost recovery and reduce waterlogging.
-        /// </summary>
         public bool ApplyPrune()
         {
             EnsureConfig();
@@ -337,9 +392,52 @@ namespace VirtualPlantCaretaker.Simulation
                 moisture = Mathf.Clamp01(moisture - config.pruneOverwaterRelief);
             }
 
+            FinishCareAction(CareType.Prune, beneficial, config.pruneHealthDelta);
+            return beneficial;
+        }
+
+        private void FinishCareAction(CareType type, bool beneficial, float magnitude)
+        {
             EvaluateStateTransitions();
             OnSimulationTicked?.Invoke(GetSnapshot());
-            return beneficial;
+            OnCareApplied?.Invoke(new CareActionRecord
+            {
+                simulationTime = simulationTime,
+                type = type,
+                beneficial = beneficial,
+                magnitude = magnitude
+            });
+        }
+
+        /// <summary>
+        /// Restores a previously saved state (used by PlantSaveSystem).
+        /// Public API only, so no other class needs to touch private fields.
+        /// </summary>
+        public void RestoreState(
+            PlantStateSnapshot snapshot,
+            float savedScorchTimer,
+            float savedTargetLight,
+            Vector3 savedLightDir,
+            IEnumerable<StateTransitionRecord> savedHistory)
+        {
+            EnsureConfig();
+            simulationTime = Mathf.Max(0f, snapshot.simulationTime);
+            moisture = Mathf.Clamp01(snapshot.moisture);
+            lightExposure = Mathf.Clamp01(snapshot.light);
+            nutrients = Mathf.Clamp01(snapshot.nutrients);
+            health = Mathf.Clamp01(snapshot.health);
+            growth = Mathf.Clamp(snapshot.growth, 0f, config.maxGrowth);
+            targetExternalLight = Mathf.Clamp01(savedTargetLight);
+            scorchTimer = Mathf.Max(0f, savedScorchTimer);
+
+            if (savedLightDir.sqrMagnitude > 1e-6f)
+            {
+                dominantLightDir = savedLightDir.normalized;
+            }
+
+            Machine.Restore(snapshot.state, savedHistory);
+            currentState = Machine.Current;
+            OnSimulationTicked?.Invoke(GetSnapshot());
         }
 
         public PlantStateSnapshot GetSnapshot()
@@ -356,9 +454,6 @@ namespace VirtualPlantCaretaker.Simulation
             };
         }
 
-        /// <summary>
-        /// Computes overall environmental suitability in [0, 1] for telemetry and diagnostics.
-        /// </summary>
         public float GetEnvironmentalSuitability()
         {
             EnsureConfig();
@@ -368,140 +463,161 @@ namespace VirtualPlantCaretaker.Simulation
             return (sM + sL + sN) / 3f;
         }
 
-        private void StepProposedCoupledModel(float dt)
+        // ------------------------------------------------------------------
+        // Coupled ODE system  x = [M, L, N, H, G]
+        // ------------------------------------------------------------------
+
+        private struct Vec5
         {
-            // 1. Light adaptation L(t) tracks environmental + grow-lamp target smoothly.
-            float dL = config.lightAdaptationRate * (targetExternalLight - lightExposure);
-            lightExposure = Mathf.Clamp01(lightExposure + dL * dt);
+            public float M, L, N, H, G;
+        }
 
-            // 2. Evapotranspiration couples moisture loss to light intensity and plant canopy size.
-            float canopyFactor = 0.70f + 0.65f * NormalizedGrowth;
-            float solarEvapFactor = 0.55f + 0.90f * lightExposure;
-            float dM = -config.moistureEvaporationRate * solarEvapFactor * canopyFactor;
-            moisture = Mathf.Clamp01(moisture + dM * dt);
+        private void StepProposed(float h)
+        {
+            UpdateScorchTimer(h);
 
-            // 3. Band suitability factors sM, sL, sN in [0, 1].
-            float sM = PlantConfig.EvaluateBandSuitability(moisture, config.moistureOptimalMin, config.moistureOptimalMax, 0.22f);
-            float sL = PlantConfig.EvaluateBandSuitability(lightExposure, config.lightOptimalMin, config.lightOptimalMax, 0.22f);
-            float sN = PlantConfig.EvaluateBandSuitability(nutrients, config.nutrientOptimalMin, config.nutrientOptimalMax, 0.22f);
+            Vec5 s0 = new Vec5 { M = moisture, L = lightExposure, N = nutrients, H = health, G = growth };
+            Vec5 next;
 
-            // 4. Nutrient uptake coupled to photosynthetic activity + overwatering leaching.
-            float metabolicActivity = 0.35f + 0.95f * sM * sL * health;
-            float overwaterExcess = Mathf.Max(0f, moisture - config.moistureOverwaterThreshold);
-            float dN = -(config.nutrientConsumptionRate * metabolicActivity * (0.60f + 0.60f * NormalizedGrowth))
-                       - (config.overwaterNutrientLeachRate * overwaterExcess);
-            nutrients = Mathf.Clamp01(nutrients + dN * dt);
+            if (integrationMethod == IntegrationMethod.RK4)
+            {
+                Vec5 k1 = Derivatives(s0);
+                Vec5 k2 = Derivatives(Advance(s0, k1, h * 0.5f));
+                Vec5 k3 = Derivatives(Advance(s0, k2, h * 0.5f));
+                Vec5 k4 = Derivatives(Advance(s0, k3, h));
 
-            // 5. Coupled environmental stressors (drought, root-rot overwatering, low light, nutrient deficit).
-            float droughtStress = moisture < config.moistureCriticalLow
-                ? ((config.moistureCriticalLow - moisture) / Mathf.Max(0.05f, config.moistureCriticalLow)) * config.droughtDecayMultiplier
+                Vec5 slope = new Vec5
+                {
+                    M = (k1.M + 2f * k2.M + 2f * k3.M + k4.M) / 6f,
+                    L = (k1.L + 2f * k2.L + 2f * k3.L + k4.L) / 6f,
+                    N = (k1.N + 2f * k2.N + 2f * k3.N + k4.N) / 6f,
+                    H = (k1.H + 2f * k2.H + 2f * k3.H + k4.H) / 6f,
+                    G = (k1.G + 2f * k2.G + 2f * k3.G + k4.G) / 6f
+                };
+                next = Advance(s0, slope, h);
+            }
+            else
+            {
+                next = Advance(s0, Derivatives(s0), h);
+            }
+
+            moisture = next.M;
+            lightExposure = next.L;
+            nutrients = next.N;
+            health = next.H;
+            growth = next.G;
+        }
+
+        private Vec5 Advance(Vec5 s, Vec5 d, float h)
+        {
+            return new Vec5
+            {
+                M = Mathf.Clamp01(s.M + d.M * h),
+                L = Mathf.Clamp01(s.L + d.L * h),
+                N = Mathf.Clamp01(s.N + d.N * h),
+                H = Mathf.Clamp01(s.H + d.H * h),
+                G = Mathf.Clamp(s.G + d.G * h, 0f, config.maxGrowth)
+            };
+        }
+
+        private Vec5 Derivatives(Vec5 s)
+        {
+            float gNorm = Mathf.Clamp01(s.G / Mathf.Max(0.01f, config.maxGrowth));
+
+            // L: first-order tracking of target light (sun arc + grow lamp).
+            float dL = config.lightAdaptationRate * (targetExternalLight - s.L);
+
+            // M: evapotranspiration coupled to light and canopy size.
+            float canopy = 0.70f + 0.65f * gNorm;
+            float solar = 0.55f + 0.90f * s.L;
+            float dM = -config.moistureEvaporationRate * solar * canopy;
+
+            // Suitability factors in [0, 1].
+            float sM = PlantConfig.EvaluateBandSuitability(s.M, config.moistureOptimalMin, config.moistureOptimalMax, 0.22f);
+            float sL = PlantConfig.EvaluateBandSuitability(s.L, config.lightOptimalMin, config.lightOptimalMax, 0.22f);
+            float sN = PlantConfig.EvaluateBandSuitability(s.N, config.nutrientOptimalMin, config.nutrientOptimalMax, 0.22f);
+
+            // N: metabolic uptake + overwatering leaching.
+            float metabolic = 0.35f + 0.95f * sM * sL * s.H;
+            float overExcess = Mathf.Max(0f, s.M - config.moistureOverwaterThreshold);
+            float dN = -(config.nutrientConsumptionRate * metabolic * (0.60f + 0.60f * gNorm))
+                       - (config.overwaterNutrientLeachRate * overExcess);
+
+            // Stressors.
+            float drought = s.M < config.moistureCriticalLow
+                ? ((config.moistureCriticalLow - s.M) / Mathf.Max(0.05f, config.moistureCriticalLow)) * config.droughtDecayMultiplier
                 : 0f;
 
-            float overwaterStress = moisture > config.moistureOverwaterThreshold
-                ? ((moisture - config.moistureOverwaterThreshold) / Mathf.Max(0.05f, 1f - config.moistureOverwaterThreshold)) * config.overwaterDecayMultiplier
+            float overwater = s.M > config.moistureOverwaterThreshold
+                ? ((s.M - config.moistureOverwaterThreshold) / Mathf.Max(0.05f, 1f - config.moistureOverwaterThreshold)) * config.overwaterDecayMultiplier
                 : 0f;
 
-            float lowLightStress = lightExposure < config.lightCriticalLow
-                ? ((config.lightCriticalLow - lightExposure) / Mathf.Max(0.05f, config.lightCriticalLow)) * config.lowLightDecayMultiplier
+            float lowLight = s.L < config.lightCriticalLow
+                ? ((config.lightCriticalLow - s.L) / Mathf.Max(0.05f, config.lightCriticalLow)) * config.lowLightDecayMultiplier
                 : 0f;
 
-            float lowNutrientStress = nutrients < config.nutrientCriticalLow
-                ? ((config.nutrientCriticalLow - nutrients) / Mathf.Max(0.05f, config.nutrientCriticalLow)) * config.lowNutrientDecayMultiplier
+            float lowNutrient = s.N < config.nutrientCriticalLow
+                ? ((config.nutrientCriticalLow - s.N) / Mathf.Max(0.05f, config.nutrientCriticalLow)) * config.lowNutrientDecayMultiplier
                 : 0f;
 
-            float totalStress = droughtStress + overwaterStress + lowLightStress + lowNutrientStress;
+            float scorch = 0f;
+            if (scorchTimer >= config.lightScorchDelaySeconds && s.L > config.lightScorchThreshold)
+            {
+                scorch = ((s.L - config.lightScorchThreshold) / Mathf.Max(0.05f, 1f - config.lightScorchThreshold))
+                         * config.lightScorchDecayMultiplier;
+            }
+
+            float totalStress = drought + overwater + lowLight + lowNutrient + scorch;
             float meanSuitability = (sM + sL + sN) / 3f;
 
-            // Health differential equation dH/dt: recovers in favorable bands, decays under stress.
-            float recoveryTerm = totalStress < 0.10f
-                ? config.healthRecoveryRate * meanSuitability * (1.15f - health)
+            // H: recovery in favorable bands, decay under stress.
+            float recovery = totalStress < 0.10f
+                ? config.healthRecoveryRate * meanSuitability * (1.15f - s.H)
                 : 0f;
-            float decayTerm = config.healthDecayRate * totalStress;
-            health = Mathf.Clamp01(health + (recoveryTerm - decayTerm) * dt);
+            float dH = recovery - config.healthDecayRate * totalStress;
 
-            // 6. Cumulative growth dG/dt: Liebig limiting-factor blend with logistic saturation.
-            if (health > config.wiltingHealthThreshold && totalStress < 0.35f)
+            // G: Liebig minimum + synergy with logistic cap.
+            float dG = 0f;
+            if (s.H > config.wiltingHealthThreshold && totalStress < 0.35f)
             {
-                float limitingFactor = Mathf.Min(sM, Mathf.Min(sL, sN));
-                float multiplicativeSynergy = sM * sL * sN;
-                float suitabilityComposite = Mathf.Sqrt(Mathf.Max(0f, limitingFactor * multiplicativeSynergy));
-                float logisticHeadroom = Mathf.Clamp01(1f - (growth / Mathf.Max(0.01f, config.maxGrowth)));
+                float limiting = Mathf.Min(sM, Mathf.Min(sL, sN));
+                float synergy = sM * sL * sN;
+                float composite = Mathf.Sqrt(Mathf.Max(0f, limiting * synergy));
+                float headroom = Mathf.Clamp01(1f - (s.G / Mathf.Max(0.01f, config.maxGrowth)));
+                dG = config.baseGrowthRate * composite * s.H * (0.25f + 0.75f * headroom);
+            }
 
-                float dG = config.baseGrowthRate * suitabilityComposite * health * (0.25f + 0.75f * logisticHeadroom);
-                growth = Mathf.Clamp(growth + dG * dt, 0f, config.maxGrowth);
+            return new Vec5 { M = dM, L = dL, N = dN, H = dH, G = dG };
+        }
+
+        private void UpdateScorchTimer(float h)
+        {
+            if (lightExposure > config.lightScorchThreshold)
+            {
+                scorchTimer += h;
+            }
+            else
+            {
+                scorchTimer = 0f;
             }
         }
+
+        // ------------------------------------------------------------------
+        // FSM bridge
+        // ------------------------------------------------------------------
 
         private void EvaluateStateTransitions()
         {
-            PlantState next = DetermineNextState(currentState, out string reason);
-            if (next == currentState)
+            if (Machine.TryUpdate(config, GetSnapshot(), DescribePrimaryStressor(), out StateTransitionRecord record))
             {
-                return;
+                currentState = Machine.Current;
+                OnStateChanged?.Invoke(record);
             }
-
-            StateTransitionRecord record = new StateTransitionRecord
-            {
-                simulationTime = simulationTime,
-                fromState = currentState,
-                toState = next,
-                reason = reason,
-                moisture = moisture,
-                light = lightExposure,
-                nutrients = nutrients,
-                health = health,
-                growth = growth
-            };
-
-            currentState = next;
-            transitionLog.Add(record);
-            OnStateChanged?.Invoke(record);
-        }
-
-        private PlantState DetermineNextState(PlantState priorState, out string reason)
-        {
-            // Critical dormancy takes precedence.
-            if (health <= config.dormantHealthThreshold)
-            {
-                reason = "Health critically depleted (" + DescribePrimaryStressor() + ")";
-                return PlantState.Dormant;
-            }
-
-            // Wilting with hysteresis to prevent rapid oscillation near threshold.
-            bool enterWilting = health <= config.wiltingHealthThreshold;
-            bool stayWilting = (priorState == PlantState.Wilting || priorState == PlantState.Dormant)
-                               && health < config.recoveryHealthThreshold;
-            if (enterWilting || stayWilting)
-            {
-                reason = "Stress wilting (" + DescribePrimaryStressor() + ")";
-                return PlantState.Wilting;
-            }
-
-            // Healthy developmental progression driven deterministically by cumulative growth G(t).
-            if (growth >= config.bloomingGrowthThreshold)
-            {
-                reason = $"Growth reached blooming threshold ({growth:F2} >= {config.bloomingGrowthThreshold:F2})";
-                return PlantState.Blooming;
-            }
-
-            if (growth >= config.buddingGrowthThreshold)
-            {
-                reason = $"Growth reached budding threshold ({growth:F2} >= {config.buddingGrowthThreshold:F2})";
-                return PlantState.Budding;
-            }
-
-            if (growth >= config.vegetativeGrowthThreshold)
-            {
-                reason = $"Growth reached vegetative threshold ({growth:F2} >= {config.vegetativeGrowthThreshold:F2})";
-                return PlantState.Vegetative;
-            }
-
-            reason = "Seedling stage";
-            return PlantState.Seedling;
         }
 
         private string DescribePrimaryStressor()
         {
+            if (IsScorching) return "Light Scorch";
             if (moisture < config.moistureCriticalLow) return "Drought";
             if (moisture > config.moistureOverwaterThreshold) return "Overwatering";
             if (lightExposure < config.lightCriticalLow) return "Low Light";

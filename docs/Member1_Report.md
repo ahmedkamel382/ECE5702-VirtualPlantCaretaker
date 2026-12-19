@@ -263,7 +263,7 @@ sim.StepSimulation(1f);
 foreach (StateTransitionRecord r in sim.TransitionHistory) Debug.Log(r);
 
 // Save / Load all plants
-PlantSimulation[] plants = FindObjectsByType<PlantSimulation>(FindObjectsSortMode.None);
+PlantSimulation[] plants = FindObjectsByType<PlantSimulation>();
 PlantSaveSystem.Save(plants, currentHourOfDay);
 PlantSaveSystem.TryLoad(plants, out float savedHour);
 ```

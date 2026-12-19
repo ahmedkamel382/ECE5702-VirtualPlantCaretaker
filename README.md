@@ -14,15 +14,15 @@ An interactive 3D Functional–Structural Plant Model (FSPM) and virtual plant c
 
 ## Team & Collaborators (5-Student Pure-Unity Team)
 
-| Role | Full Name | Student ID | GitHub Handle | Access | Branch Status *(4-Branch Unity Verified)* | Feature Branch |
+| Role | Full Name | Student ID | GitHub Handle | Access | Integration Status *(Unity `6000.7.0f1` Verified)* | Feature Branch |
 | :---: | :--- | :---: | :--- | :--- | :--- | :--- |
-| **Member 1** | **Roaa Ahmed Omran** | `221005006` | [`@roaaahmed6677-bot`](https://github.com/roaaahmed6677-bot) | Push (`write`) | PR #2 Open *(Small Polish Before Merge)* | `feat/m1-simulation` |
-| **Member 2** | **Ahmed Khalid** | `231005397` | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | Admin / Owner | Feature Complete & Verified *(Ready for PR)* | `feat/m2-geometry` |
-| **Member 3** | **Omar Abdel Nasser** | `221006892` | [`@amorycr`](https://github.com/AmoryCR) | Push (`write`) | Feature Complete & Verified *(Ready for PR)* | `feat/m3-interaction` |
-| **Member 4** | **Hazem Taha** | `221006723` | [`@hazemt05`](https://github.com/hazemt05) | Push (`write`) | Feature Complete & Verified *(Ready to Re-open PR)* | `feat/m4-environment` |
-| **Member 5** | **Bassel Adel** | *Pending* | [`@Basselad`](https://github.com/Basselad) | Push (`write`) | Upcoming Integration, HUD & Live GPU FPS | `feat/m5-eval-ui` |
+| **Member 1** | **Roaa Ahmed Omran** | `221005006` | [`@roaaahmed6677-bot`](https://github.com/roaaahmed6677-bot) | Push (`write`) | **Merged & Verified on `main`** ✅ (PR #2) | `feat/m1-simulation` |
+| **Member 2** | **Ahmed Khalid** | `231005397` | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | Admin / Owner | **Merged & Verified on `main`** ✅ (PR #5) | `feat/m2-geometry` |
+| **Member 3** | **Omar Abdel Nasser** | `221006892` | [`@amorycr`](https://github.com/AmoryCR) | Push (`write`) | **Merged & Verified on `main`** ✅ (PR #3) | `feat/m3-interaction` |
+| **Member 4** | **Hazem Taha** | `221006723` | [`@hazemt05`](https://github.com/hazemt05) | Push (`write`) | **Merged & Verified on `main`** ✅ (`--no-ff`) | `feat/m4-environment` |
+| **Member 5** | **Bassel Adel** | `221004095` | [`@Basselad`](https://github.com/Basselad) | Push (`write`) | Draft PR #4 Audited & Phase 13.1 Verified *(Awaiting `patch_B` Push)* | `feat/m5-eval-ui` |
 
-> **2-Tier CI Active on `main`:** Every PR runs GitHub Actions **`CI Guardrails`** (`.github/workflows/ci-guardrails.yml` via `Tools/ci_guardrails.py`), and teammates can run the full local Unity `6000.7.0f1` verification suite before opening/merging any PR via `powershell -ExecutionPolicy Bypass -File Tools\run_unity_ci.ps1`. See [docs/PROJECT_EXECUTION_PLAN.md](./docs/PROJECT_EXECUTION_PLAN.md) Section 2A for locked integration contracts and GitHub branch-protection setup.
+> **2-Tier CI Active on `main`:** Every PR and push to `main` runs GitHub Actions **`CI Guardrails`** (`.github/workflows/ci-guardrails.yml` via `Tools/ci_guardrails.py`), and the full local Unity `6000.7.0f1` batchmode suite runs via `powershell -ExecutionPolicy Bypass -File Tools\run_unity_ci.ps1` (`0` errors, `0` warnings, M1 `8/8` via `RunBatch`, M2 `54/54` + `6/6` Benchmark, M3 `5/5` prefabs, M4 `4/4` prefabs). See [docs/PROJECT_EXECUTION_PLAN.md](./docs/PROJECT_EXECUTION_PLAN.md) Section 2A for locked integration contracts.
 
 ---
 
