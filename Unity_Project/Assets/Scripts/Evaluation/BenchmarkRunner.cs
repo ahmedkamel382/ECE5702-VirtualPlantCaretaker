@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.Text;
 using UnityEngine;
 using VirtualPlantCaretaker.Environment;
 using VirtualPlantCaretaker.Geometry;
@@ -12,70 +11,42 @@ using Debug = UnityEngine.Debug;
 
 namespace VirtualPlantCaretaker.Evaluation
 {
-    [Serializable]
-    public class BenchmarkScenarioResult
-    {
-        public string scenarioName;
-        public string modelType;
-        public float durationSimSeconds;
-        public int totalSteps;
-        public float finalMoisture;
-        public float finalLight;
-        public float finalNutrients;
-        public float finalHealth;
-        public float finalGrowth;
-        public string finalState;
-        public int transitionCount;
-        public string transitionSequence;
-        public bool stateVerificationPassed;
-        public string verificationNote;
-        public int careActionsAttempted;
-        public int careActionsSucceeded;
-        public float interactionSuccessRate;
-        public float avgStepTimeMs;
-        public float estimatedFps;
-        public int finalMeshVertices;
-        public int finalMeshTriangles;
-    }
-
-    [Serializable]
-    public class BenchmarkSummaryReport
-    {
-        public string generatedUtc;
-        public string unityVersion;
-        public int totalScenarios;
-        public int passedScenarios;
-        public float measuredLiveFps;
-        public float measuredLiveFrameTimeMs;
-        public string csvOutputPath;
-        public string jsonOutputPath;
-        public List<BenchmarkScenarioResult> scenarios = new List<BenchmarkScenarioResult>();
-    }
-
     /// <summary>
-    /// Automated multi-scenario evaluation harness that executes scripted biological tests
-    /// (Optimal Care, Drought/Neglect, Overwatering, Low-Light, and Baseline Comparisons),
-    /// verifies deterministic FSM transitions, records frame-time/FPS &amp; interaction telemetry,
-    /// and exports Results/metrics.csv and Results/benchmark_summary.json automatically.
-    /// Owned by Member 4 (Baseline Mode &amp; Automated Benchmark Harness).
+    /// Automated multi-scenario scientific evaluation harness and legacy regression runner.
+    /// Phase 2B.1 corrections:
+    /// - Canonical 2-second grid strictly separated from event rows (exact 131 samples @ 260s, 91 @ 180s).
+    /// - Physical intervention times aligned identically across timesteps via 1-based completed ticks.
+    /// - Per-variable RMSE/SSE + aggregate RMSE/SSE and transition time deltas.
+    /// - Matched diagnostic control runner (Low-Light 220s, Nutrient Depletion 320s, Pruning Unpruned 200s).
+    /// - Explicit Action Audit log differentiating clamping/saturation from invalid actions.
+    /// - Explicit PARTIAL status for 08_Accelerated_60x_Stability_Proposed (Runtime 60x &amp; RK4 BLOCKED).
+    /// Owned by Member 5 (Evaluation, Baselines, Benchmarks &amp; HUD).
     /// </summary>
     public class BenchmarkRunner : MonoBehaviour
     {
-        [Header("Scene Links")]
+        [Header("Scene Links (Read-Only Config/Settings Sources)")]
         [SerializeField] private PlantSimulation simulation;
         [SerializeField] private BaselinePlantModel baselineModel;
         [SerializeField] private ProceduralPlantMesh proceduralMesh;
         [SerializeField] private DayNightCycle dayNightCycle;
 
+        [Header("Multi-Species Configurations (Optional; Auto-Discovers Genuine Assets)")]
+        [SerializeField] private List<SpeciesConfigBinding> speciesConfigs = new List<SpeciesConfigBinding>();
+
         [Header("Benchmark Parameters")]
-        [SerializeField] private float fixedStepSeconds = 0.25f;
+        [SerializeField] private float scientificStepSeconds = 0.05f;
+        [SerializeField] private float trajectorySampleIntervalSeconds = 2.0f;
         [SerializeField] private bool rebuildMeshDuringBenchmark = true;
 
         private float smoothedFrameTimeMs = 16.67f;
+        private IInteractionBenchmarkAdapter interactionAdapter;
 
         public bool IsRunning { get; private set; }
         public BenchmarkSummaryReport LastReport { get; private set; }
         public string LastStatusMessage { get; private set; } = "Ready to run automated benchmark.";
+
+        public float LiveFrameTimeMs => smoothedFrameTimeMs;
+        public float LiveFps => smoothedFrameTimeMs > 0.001f ? 1000f / smoothedFrameTimeMs : 0f;
 
         private void Awake()
         {
@@ -91,9 +62,6 @@ namespace VirtualPlantCaretaker.Evaluation
             }
         }
 
-        public float LiveFrameTimeMs => smoothedFrameTimeMs;
-        public float LiveFps => smoothedFrameTimeMs > 0.001f ? 1000f / smoothedFrameTimeMs : 0f;
-
         public void ConfigureLinks(
             PlantSimulation targetSimulation,
             BaselinePlantModel targetBaseline,
@@ -106,384 +74,1643 @@ namespace VirtualPlantCaretaker.Evaluation
             dayNightCycle = targetDayNight;
         }
 
+        public void RegisterInteractionAdapter(IInteractionBenchmarkAdapter adapter)
+        {
+            interactionAdapter = adapter;
+        }
+
         /// <summary>
-        /// Runs all automated evaluation scenarios, restores the live plant state afterward,
-        /// and exports Results/metrics.csv and Results/benchmark_summary.json.
+        /// Backward-compatible parameterless entry point consumed by team CI and legacy callers.
+        /// Always executes exactly the original six legacy regression scenarios on a single
+        /// default PlantConfig, even when multiple species configs exist in the project.
+        /// Use RunScientific10Suite() or RunAllScenarios(BenchmarkRunOptions) for Scientific10.
         /// </summary>
-        [ContextMenu("Run Automated Benchmark Suite")]
+        [ContextMenu("Run Automated Benchmark Suite (Legacy 6-Scenario Regression)")]
         public BenchmarkSummaryReport RunAllScenarios()
         {
-            ResolveReferences();
-            if (simulation == null)
+            return RunAllScenarios(new BenchmarkRunOptions
             {
-                LastStatusMessage = "Benchmark failed: PlantSimulation not found.";
-                Debug.LogError(LastStatusMessage);
-                return null;
+                SuiteMode = BenchmarkSuiteMode.LegacyRegression6,
+                TrajectorySampleIntervalSeconds = trajectorySampleIntervalSeconds,
+                ExportResults = true,
+                ExportTrajectories = false
+            });
+        }
+
+        [ContextMenu("Run Scientific 10-Scenario Suite")]
+        public BenchmarkSummaryReport RunScientific10Suite(string outputDirectoryOverride = null, bool exportResults = true)
+        {
+            return RunAllScenarios(new BenchmarkRunOptions
+            {
+                SuiteMode = BenchmarkSuiteMode.Scientific10,
+                ScientificStepSeconds = scientificStepSeconds,
+                TrajectorySampleIntervalSeconds = trajectorySampleIntervalSeconds,
+                ExportResults = exportResults,
+                ExportTrajectories = exportResults,
+                OutputDirectoryOverride = outputDirectoryOverride
+            });
+        }
+
+        [ContextMenu("Run Legacy 6-Scenario Regression Suite")]
+        public BenchmarkSummaryReport RunLegacyRegressionSuite(string outputDirectoryOverride = null, bool exportResults = true)
+        {
+            return RunAllScenarios(new BenchmarkRunOptions
+            {
+                SuiteMode = BenchmarkSuiteMode.LegacyRegression6,
+                TrajectorySampleIntervalSeconds = trajectorySampleIntervalSeconds,
+                ExportResults = exportResults,
+                ExportTrajectories = exportResults,
+                OutputDirectoryOverride = outputDirectoryOverride
+            });
+        }
+
+        public BenchmarkSummaryReport RunAllScenarios(BenchmarkRunOptions options)
+        {
+            BenchmarkRunOptions effectiveOptions = options ?? BenchmarkRunOptions.Default;
+
+            if (IsRunning)
+            {
+                LastStatusMessage = "Benchmark rejected: another run is already in progress.";
+                Debug.LogWarning($"[BenchmarkRunner] {LastStatusMessage}");
+                return LastReport;
             }
 
-            if (baselineModel == null)
+            ResolveReferences();
+
+            List<SpeciesConfigBinding> activeSpecies = ResolveActiveSpecies(effectiveOptions, out List<SpeciesEvaluationStatus> speciesMatrix);
+            if (activeSpecies.Count == 0)
             {
-                baselineModel = simulation.GetComponent<BaselinePlantModel>()
-                                ?? simulation.gameObject.AddComponent<BaselinePlantModel>();
+                throw new InvalidOperationException("No valid PlantConfig available to execute benchmarks.");
             }
-            simulation.RegisterBaselineModel(baselineModel);
 
             IsRunning = true;
-
-            // Preserve current live runtime state so running benchmarks is non-destructive
-            PlantStateSnapshot savedSnapshot = simulation.GetSnapshot();
-            bool savedBaselineFlag = simulation.UseBaselineMode;
-            float savedTimeScale = simulation.TimeScale;
-            bool savedPause = simulation.IsPaused;
-
-            if (dayNightCycle != null) dayNightCycle.SetBenchmarkOverride(true);
-            simulation.SetPaused(true);
+            Stopwatch totalSw = Stopwatch.StartNew();
+            string runId = DateTime.UtcNow.ToString("yyyyMMddTHHmmssfffZ", CultureInfo.InvariantCulture);
 
             BenchmarkSummaryReport report = new BenchmarkSummaryReport
             {
+                schemaVersion = "2.3-phase2b2",
+                runId = runId,
+                suiteMode = effectiveOptions.SuiteMode.ToString(),
                 generatedUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
                 unityVersion = Application.unityVersion,
-                measuredLiveFrameTimeMs = Application.isPlaying ? smoothedFrameTimeMs : 0f,
-                measuredLiveFps = Application.isPlaying ? LiveFps : 0f
+                executionContext = Application.isPlaying ? "PlayMode" : "EditMode",
+                isolatedExecution = true,
+                performanceMeasurementScope = "cpu_simulation_and_mesh_only",
+                renderedFpsMeasured = false,
+                measuredRenderedFps = 0f,
+                measuredRenderedFrameTimeMs = 0f,
+                raycastInteractionMeasured = false,
+                csvRelativePath = "Results/metrics.csv",
+                jsonRelativePath = "Results/benchmark_summary.json",
+                trajectoriesRelativePath = "Results/timeseries_trajectories.csv",
+                speciesMatrix = speciesMatrix,
+                allControlledComparisonsValid = true,
+                controlledComparisonStatus = effectiveOptions.SuiteMode == BenchmarkSuiteMode.Scientific10 ? "PASS" : "NOT_APPLICABLE"
             };
+
+            bool includeMesh = effectiveOptions.IncludeProceduralMeshOverride ?? rebuildMeshDuringBenchmark;
+            bool rebuildMeshEvery4Ticks = effectiveOptions.SuiteMode == BenchmarkSuiteMode.LegacyRegression6;
 
             try
             {
-                // 1. Optimal Care (Proposed Coupled Model) -> must progress Seedling -> Vegetative -> Budding -> Blooming
-                report.scenarios.Add(RunScenario(
-                    scenarioName: "Optimal_Care_Proposed",
-                    useBaseline: false,
-                    durationSimSeconds: 260f,
-                    ambientLight: 0.72f,
-                    carePolicy: (sim, stepIdx, t) =>
-                    {
-                        int attempted = 0;
-                        int succeeded = 0;
-                        if (sim.Moisture < 0.45f)
-                        {
-                            attempted++;
-                            if (sim.ApplyWater()) succeeded++;
-                        }
-                        if (sim.Nutrients < 0.42f)
-                        {
-                            attempted++;
-                            if (sim.ApplyFertilizer()) succeeded++;
-                        }
-                        return (attempted, succeeded);
-                    },
-                    verifier: (sim, visitedStates) =>
-                    {
-                        bool progressedAll = visitedStates.Contains(PlantState.Vegetative)
-                                             && visitedStates.Contains(PlantState.Budding)
-                                             && sim.CurrentState == PlantState.Blooming
-                                             && sim.Health >= 0.70f;
-                        string note = progressedAll
-                            ? "Verified full lifecycle progression Seedling->Vegetative->Budding->Blooming."
-                            : $"Expected Blooming with H>=0.70; got {sim.CurrentState} (H={sim.Health:F2}, G={sim.Growth:F2}).";
-                        return (progressedAll, note);
-                    }));
+                for (int sIdx = 0; sIdx < activeSpecies.Count; sIdx++)
+                {
+                    SpeciesConfigBinding binding = activeSpecies[sIdx];
+                    ConfigProvenanceInfo provenance = PlantConfigProvenance.Inspect(binding.config, binding.speciesId);
+                    report.configProvenance.Add(provenance);
 
-                // 2. Drought / Neglect (Proposed Coupled Model) -> must transition to Wilting / Dormant
-                report.scenarios.Add(RunScenario(
-                    scenarioName: "Drought_Neglect_Proposed",
-                    useBaseline: false,
-                    durationSimSeconds: 240f,
-                    ambientLight: 0.86f,
-                    carePolicy: (sim, stepIdx, t) => (0, 0),
-                    verifier: (sim, visitedStates) =>
-                    {
-                        bool stressed = (visitedStates.Contains(PlantState.Wilting) || sim.CurrentState == PlantState.Dormant)
-                                        && sim.Moisture < 0.15f
-                                        && sim.Health <= 0.42f;
-                        string note = stressed
-                            ? "Verified drought evapotranspiration depletion and deterministic transition to Wilting/Dormant."
-                            : $"Expected drought Wilting/Dormant; got {sim.CurrentState} (M={sim.Moisture:F2}, H={sim.Health:F2}).";
-                        return (stressed, note);
-                    }));
+                    List<BenchmarkScenarioDefinition> defs = effectiveOptions.SuiteMode == BenchmarkSuiteMode.Scientific10
+                        ? BenchmarkScenarioCatalog.BuildScientificSuite(binding.config, binding.speciesId, effectiveOptions.ScientificStepSeconds)
+                        : BenchmarkScenarioCatalog.BuildLegacyRegressionSuite(binding.config, binding.speciesId);
 
-                // 3. Overwatering Stress (Proposed Coupled Model) -> excessive watering induces root-rot Wilting
-                report.scenarios.Add(RunScenario(
-                    scenarioName: "Overwatering_Stress_Proposed",
-                    useBaseline: false,
-                    durationSimSeconds: 180f,
-                    ambientLight: 0.65f,
-                    carePolicy: (sim, stepIdx, t) =>
-                    {
-                        // Water excessively every 8 simulated seconds
-                        if (stepIdx > 0 && stepIdx % Mathf.Max(1, Mathf.RoundToInt(8f / fixedStepSeconds)) == 0)
-                        {
-                            bool ok = sim.ApplyWater(1.2f);
-                            return (1, ok ? 1 : 0);
-                        }
-                        return (0, 0);
-                    },
-                    verifier: (sim, visitedStates) =>
-                    {
-                        bool rootRotDetected = (visitedStates.Contains(PlantState.Wilting) || sim.CurrentState == PlantState.Dormant)
-                                               && sim.Moisture >= 0.86f
-                                               && sim.Health <= 0.45f;
-                        string note = rootRotDetected
-                            ? "Verified overwatering saturation, nutrient leaching, and root-rot stress transition."
-                            : $"Expected overwatering stress; got {sim.CurrentState} (M={sim.Moisture:F2}, H={sim.Health:F2}).";
-                        return (rootRotDetected, note);
-                    }));
+                    for (int i = 0; i < defs.Count; i++) defs[i].Validate();
 
-                // 4. Low-Light Stress (Proposed Coupled Model) -> dark environment stunts growth & induces wilting
-                report.scenarios.Add(RunScenario(
-                    scenarioName: "Low_Light_Stress_Proposed",
-                    useBaseline: false,
-                    durationSimSeconds: 220f,
-                    ambientLight: 0.04f,
-                    carePolicy: (sim, stepIdx, t) =>
+                    using (BenchmarkIsolationRig rig = BenchmarkIsolationRig.Create(
+                               binding.config,
+                               baselineModel,
+                               proceduralMesh,
+                               includeProceduralMesh: includeMesh))
                     {
-                        int attempted = 0;
-                        int succeeded = 0;
-                        if (sim.Moisture < 0.48f)
-                        {
-                            attempted++;
-                            if (sim.ApplyWater()) succeeded++;
-                        }
-                        return (attempted, succeeded);
-                    },
-                    verifier: (sim, visitedStates) =>
-                    {
-                        bool lowLightVerified = (visitedStates.Contains(PlantState.Wilting) || sim.CurrentState == PlantState.Dormant)
-                                                && sim.Growth < 0.35f
-                                                && sim.LightExposure < 0.12f;
-                        string note = lowLightVerified
-                            ? "Verified persistent low-light growth inhibition and stress decline without grow lamp."
-                            : $"Expected stunted low-light stress; got {sim.CurrentState} (L={sim.LightExposure:F2}, G={sim.Growth:F2}).";
-                        return (lowLightVerified, note);
-                    }));
+                        Dictionary<string, BenchmarkScenarioResult> byId = new Dictionary<string, BenchmarkScenarioResult>(defs.Count);
+                        Dictionary<string, BenchmarkScenarioDefinition> defById = new Dictionary<string, BenchmarkScenarioDefinition>(defs.Count);
+                        Dictionary<string, ConfigProvenanceInfo> provById = new Dictionary<string, ConfigProvenanceInfo>(defs.Count);
 
-                // 5. Baseline Comparison — Optimal Schedule (Unregulated Fixed Baseline)
-                report.scenarios.Add(RunScenario(
-                    scenarioName: "Baseline_Comparison_Optimal",
-                    useBaseline: true,
-                    durationSimSeconds: 260f,
-                    ambientLight: 0.72f,
-                    carePolicy: (sim, stepIdx, t) =>
-                    {
-                        int attempted = 0;
-                        int succeeded = 0;
-                        if (sim.Moisture < 0.45f)
+                        // In Scientific10 mode, execute the genuine equal-duration CTRL_05 control on the exact
+                        // same rig & PlantConfig so Scenario 05 validates against an actual control while keeping
+                        // diagnosticControls strictly separate from the 10 mandatory scenarios.
+                        MatchedControlReference lowLightControlRef = default;
+                        if (effectiveOptions.SuiteMode == BenchmarkSuiteMode.Scientific10)
                         {
-                            attempted++;
-                            if (sim.ApplyWater()) succeeded++;
+                            List<BenchmarkScenarioDefinition> diagCtrls = BenchmarkScenarioCatalog.BuildMatchedDiagnosticControls(
+                                binding.config, binding.speciesId, effectiveOptions.ScientificStepSeconds);
+                            BenchmarkScenarioDefinition ctrl05Def = diagCtrls.Find(c => c.ScenarioId == "CTRL_05_Low_Light_Matched_Control");
+                            if (ctrl05Def != null)
+                            {
+                                ctrl05Def.Validate();
+                                BenchmarkScenarioResult ctrl05Res = ExecuteScenarioDefinition(
+                                    rig,
+                                    ctrl05Def,
+                                    runId,
+                                    effectiveOptions,
+                                    provenance,
+                                    rebuildMeshEvery4Ticks: false,
+                                    matchedControl: default,
+                                    outTrajectories: null,
+                                    outActionAudits: null,
+                                    outControlRef: out lowLightControlRef);
+                                report.diagnosticControls.Add(ctrl05Res);
+                            }
                         }
-                        if (sim.Nutrients < 0.42f)
-                        {
-                            attempted++;
-                            if (sim.ApplyFertilizer()) succeeded++;
-                        }
-                        return (attempted, succeeded);
-                    },
-                    verifier: (sim, visitedStates) =>
-                    {
-                        bool baselineRan = sim.Growth > 0.50f;
-                        string note = baselineRan
-                            ? "Baseline fixed model completed optimal schedule for comparative evaluation."
-                            : "Baseline model did not advance growth as expected.";
-                        return (baselineRan, note);
-                    }));
 
-                // 6. Baseline Comparison — Overwatering Schedule (Demonstrates Baseline's lack of coupling)
-                report.scenarios.Add(RunScenario(
-                    scenarioName: "Baseline_Comparison_Overwater",
-                    useBaseline: true,
-                    durationSimSeconds: 180f,
-                    ambientLight: 0.65f,
-                    carePolicy: (sim, stepIdx, t) =>
-                    {
-                        if (stepIdx > 0 && stepIdx % Mathf.Max(1, Mathf.RoundToInt(8f / fixedStepSeconds)) == 0)
+                        for (int i = 0; i < defs.Count; i++)
                         {
-                            bool ok = sim.ApplyWater(1.2f);
-                            return (1, ok ? 1 : 0);
-                        }
-                        return (0, 0);
-                    },
-                    verifier: (sim, visitedStates) =>
-                    {
-                        // Baseline lacks overwatering toxicity coupling, so health stays unrealistically high (>0.75)
-                        bool showsContrast = sim.Health > 0.75f && sim.CurrentState != PlantState.Wilting && sim.CurrentState != PlantState.Dormant;
-                        string note = showsContrast
-                            ? "Confirmed baseline contrast: fixed model ignores root-rot toxicity (H remains high despite flooding)."
-                            : $"Unexpected baseline overwater behavior (H={sim.Health:F2}, state={sim.CurrentState}).";
-                        return (showsContrast, note);
-                    }));
+                            BenchmarkScenarioDefinition def = defs[i];
+                            MatchedControlReference ctrlForDef = def.ScenarioId == "05_Low_Light_Stress_Proposed"
+                                ? lowLightControlRef
+                                : default;
 
+                            BenchmarkScenarioResult res = ExecuteScenarioDefinition(
+                                rig,
+                                def,
+                                runId,
+                                effectiveOptions,
+                                provenance,
+                                rebuildMeshEvery4Ticks,
+                                matchedControl: ctrlForDef,
+                                outTrajectories: report.trajectories,
+                                outActionAudits: report.actionAudits,
+                                outControlRef: out _);
+
+                            report.scenarios.Add(res);
+                            byId[def.ScenarioId] = res;
+                            defById[def.ScenarioId] = def;
+                            provById[def.ScenarioId] = provenance;
+                        }
+
+                        if (effectiveOptions.SuiteMode == BenchmarkSuiteMode.Scientific10)
+                        {
+                            EvaluateAndEnforceEquivalencePair(
+                                report, "Optimal_Care_Matched_Pair",
+                                byId, defById, provById,
+                                "01_Optimal_Care_Proposed", "09_Optimal_Care_Baseline");
+                            EvaluateAndEnforceEquivalencePair(
+                                report, "Overwatering_Matched_Pair",
+                                byId, defById, provById,
+                                "04_Overwatering_Stress_Proposed", "10_Overwatering_Stress_Baseline");
+                        }
+                    }
+                }
+
+                totalSw.Stop();
+                report.totalBenchmarkWallTimeMs = (float)totalSw.Elapsed.TotalMilliseconds;
                 report.totalScenarios = report.scenarios.Count;
-                int passed = 0;
+                report.totalTrajectorySamples = report.trajectories.Count;
+
+                int executed = 0, passed = 0, partial = 0, failed = 0;
+                bool anyRaycast = false;
                 for (int i = 0; i < report.scenarios.Count; i++)
                 {
-                    if (report.scenarios[i].stateVerificationPassed) passed++;
+                    BenchmarkScenarioResult r = report.scenarios[i];
+                    if (r.executionSucceeded) executed++;
+                    if (r.verificationStatus == "PASS") passed++;
+                    else if (r.verificationStatus == "PARTIAL") partial++;
+                    else failed++;
+                    if (r.raycastInteractionMeasured) anyRaycast = true;
                 }
+                report.executedScenarios = executed;
                 report.passedScenarios = passed;
+                report.partialScenarios = partial;
+                report.failedScenarios = failed;
+                report.raycastInteractionMeasured = anyRaycast;
 
-                ExportResults(report);
+                if (effectiveOptions.ExportResults)
+                {
+                    string targetDir = string.IsNullOrWhiteSpace(effectiveOptions.OutputDirectoryOverride)
+                        ? ResolveResultsDirectory()
+                        : effectiveOptions.OutputDirectoryOverride;
+
+                    BenchmarkExporter.ExportAll(
+                        report,
+                        targetDir,
+                        exportTrajectories: effectiveOptions.ExportTrajectories,
+                        onAfterFileCommitted: effectiveOptions.OnAfterExportFileCommitted);
+
+                    LastStatusMessage = $"Benchmark complete ({effectiveOptions.SuiteMode}, isolated): {passed} PASS, {partial} PARTIAL, {failed} FAIL ({report.totalTrajectorySamples} trajectory samples).";
+                }
+                else
+                {
+                    LastStatusMessage = $"Benchmark complete ({effectiveOptions.SuiteMode}, dry-run): {passed} PASS, {partial} PARTIAL, {failed} FAIL.";
+                }
+
                 LastReport = report;
-                LastStatusMessage = $"Benchmark complete: {passed}/{report.totalScenarios} verified. Exported to Results/metrics.csv & benchmark_summary.json.";
-                Debug.Log($"[BenchmarkRunner] {LastStatusMessage}\nCSV: {report.csvOutputPath}\nJSON: {report.jsonOutputPath}");
+                Debug.Log($"[BenchmarkRunner] {LastStatusMessage}");
+                return report;
+            }
+            catch (Exception ex)
+            {
+                LastStatusMessage = $"Benchmark aborted cleanly: {ex.Message}";
+                Debug.LogError($"[BenchmarkRunner] {LastStatusMessage}");
+                throw;
             }
             finally
             {
-                // Restore original live state cleanly
-                simulation.SetBaselineMode(savedBaselineFlag);
-                simulation.ConfigureScenarioState(
-                    savedSnapshot.moisture,
-                    savedSnapshot.light,
-                    savedSnapshot.nutrients,
-                    savedSnapshot.health,
-                    savedSnapshot.growth);
-                simulation.SetTimeScale(savedTimeScale);
-                simulation.SetPaused(savedPause);
-                if (dayNightCycle != null) dayNightCycle.SetBenchmarkOverride(false);
-                if (proceduralMesh != null) proceduralMesh.RebuildMeshNow();
                 IsRunning = false;
             }
-
-            return report;
         }
 
-        private BenchmarkScenarioResult RunScenario(
-            string scenarioName,
-            bool useBaseline,
-            float durationSimSeconds,
-            float ambientLight,
-            Func<PlantSimulation, int, float, (int attempted, int succeeded)> carePolicy,
-            Func<PlantSimulation, HashSet<PlantState>, (bool passed, string note)> verifier)
+        public BenchmarkScenarioResult RunCustomScenarioForTesting(
+            BenchmarkScenarioDefinition definition,
+            PlantConfig configOverride = null,
+            BenchmarkRunOptions options = null,
+            MatchedControlReference? matchedControlOverride = null)
         {
-            simulation.SetBaselineMode(useBaseline);
-            simulation.ResetSimulation(applyInitialValues: true);
-            simulation.SetExternalLight(ambientLight);
+            if (definition == null) throw new ArgumentNullException(nameof(definition));
+            definition.Validate();
+            if (IsRunning) throw new InvalidOperationException("Cannot execute custom test scenario while another benchmark run is active.");
 
-            HashSet<PlantState> visitedStates = new HashSet<PlantState> { simulation.CurrentState };
-            List<string> stateSequence = new List<string> { simulation.CurrentState.ToString() };
-            PlantState lastSeen = simulation.CurrentState;
+            ResolveReferences();
+            PlantConfig cfg = configOverride != null ? configOverride : (simulation != null ? simulation.Config : PlantConfig.CreateRuntimeDefault());
+            BenchmarkRunOptions opts = options ?? new BenchmarkRunOptions { ExportResults = false, ExportTrajectories = false };
+            ConfigProvenanceInfo provenance = PlantConfigProvenance.Inspect(cfg, definition.Schedule.SpeciesId);
 
-            int steps = Mathf.Max(1, Mathf.RoundToInt(durationSimSeconds / Mathf.Max(0.05f, fixedStepSeconds)));
-            int totalAttempted = 0;
-            int totalSucceeded = 0;
-
-            Stopwatch sw = Stopwatch.StartNew();
-            for (int i = 0; i < steps; i++)
+            IsRunning = true;
+            try
             {
-                float t = i * fixedStepSeconds;
-                simulation.SetExternalLight(ambientLight);
-                simulation.StepSimulation(fixedStepSeconds);
-
-                if (carePolicy != null)
+                using (BenchmarkIsolationRig rig = BenchmarkIsolationRig.Create(cfg, baselineModel, proceduralMesh, includeProceduralMesh: false))
                 {
-                    (int attempted, int succeeded) = carePolicy(simulation, i, t);
-                    totalAttempted += attempted;
-                    totalSucceeded += succeeded;
-                }
-
-                if (rebuildMeshDuringBenchmark && proceduralMesh != null && (i % 4 == 0 || i == steps - 1))
-                {
-                    proceduralMesh.RebuildMeshNow();
-                }
-
-                if (simulation.CurrentState != lastSeen)
-                {
-                    lastSeen = simulation.CurrentState;
-                    visitedStates.Add(lastSeen);
-                    stateSequence.Add(lastSeen.ToString());
+                    return ExecuteScenarioDefinition(
+                        rig, definition, "TEST_CUSTOM", opts, provenance, false,
+                        matchedControlOverride ?? default, null, null, out _);
                 }
             }
-            sw.Stop();
-
-            if (proceduralMesh != null)
+            finally
             {
-                proceduralMesh.RebuildMeshNow();
+                IsRunning = false;
             }
-
-            (bool passed, string note) = verifier(simulation, visitedStates);
-            float avgStepMs = (float)(sw.Elapsed.TotalMilliseconds / steps);
-            float effectiveFrameMs = Application.isPlaying && smoothedFrameTimeMs > 0.1f
-                ? smoothedFrameTimeMs
-                : Mathf.Max(0.01f, avgStepMs);
-            float estFps = effectiveFrameMs > 0.001f ? Mathf.Min(1000f / effectiveFrameMs, 10000f) : 0f;
-
-            return new BenchmarkScenarioResult
-            {
-                scenarioName = scenarioName,
-                modelType = useBaseline ? "Baseline" : "Proposed",
-                durationSimSeconds = durationSimSeconds,
-                totalSteps = steps,
-                finalMoisture = simulation.Moisture,
-                finalLight = simulation.LightExposure,
-                finalNutrients = simulation.Nutrients,
-                finalHealth = simulation.Health,
-                finalGrowth = simulation.Growth,
-                finalState = simulation.CurrentState.ToString(),
-                transitionCount = simulation.TransitionLog.Count,
-                transitionSequence = string.Join(" -> ", stateSequence),
-                stateVerificationPassed = passed,
-                verificationNote = note,
-                careActionsAttempted = totalAttempted,
-                careActionsSucceeded = totalSucceeded,
-                interactionSuccessRate = totalAttempted > 0 ? (float)totalSucceeded / totalAttempted : 1f,
-                avgStepTimeMs = avgStepMs,
-                estimatedFps = estFps,
-                finalMeshVertices = proceduralMesh != null ? proceduralMesh.VertexCount : 0,
-                finalMeshTriangles = proceduralMesh != null ? proceduralMesh.TriangleCount : 0
-            };
-        }
-
-        private static void ExportResults(BenchmarkSummaryReport report)
-        {
-            string resultsDir = ResolveResultsDirectory();
-            Directory.CreateDirectory(resultsDir);
-
-            string csvPath = Path.Combine(resultsDir, "metrics.csv");
-            string jsonPath = Path.Combine(resultsDir, "benchmark_summary.json");
-            report.csvOutputPath = csvPath;
-            report.jsonOutputPath = jsonPath;
-
-            // Write RFC-4180 clean CSV
-            StringBuilder csv = new StringBuilder(2048);
-            csv.AppendLine("scenario_name,model_type,duration_sim_s,total_steps,final_moisture,final_light,final_nutrients,final_health,final_growth,final_state,transition_count,transition_sequence,verification_passed,care_attempted,care_succeeded,interaction_success_rate,avg_step_time_ms,estimated_fps,mesh_vertices,mesh_triangles");
-
-            for (int i = 0; i < report.scenarios.Count; i++)
-            {
-                BenchmarkScenarioResult r = report.scenarios[i];
-                csv.AppendFormat(
-                    CultureInfo.InvariantCulture,
-                    "{0},{1},{2:F1},{3},{4:F4},{5:F4},{6:F4},{7:F4},{8:F4},{9},{10},\"{11}\",{12},{13},{14},{15:F4},{16:F4},{17:F2},{18},{19}\n",
-                    r.scenarioName,
-                    r.modelType,
-                    r.durationSimSeconds,
-                    r.totalSteps,
-                    r.finalMoisture,
-                    r.finalLight,
-                    r.finalNutrients,
-                    r.finalHealth,
-                    r.finalGrowth,
-                    r.finalState,
-                    r.transitionCount,
-                    r.transitionSequence.Replace("\"", "'"),
-                    r.stateVerificationPassed ? "PASS" : "FAIL",
-                    r.careActionsAttempted,
-                    r.careActionsSucceeded,
-                    r.interactionSuccessRate,
-                    r.avgStepTimeMs,
-                    r.estimatedFps,
-                    r.finalMeshVertices,
-                    r.finalMeshTriangles);
-            }
-
-            File.WriteAllText(csvPath, csv.ToString(), Encoding.UTF8);
-
-            // Write formatted JSON summary
-            string json = JsonUtility.ToJson(report, true);
-            File.WriteAllText(jsonPath, json, Encoding.UTF8);
         }
 
         /// <summary>
-        /// Resolves VirtualPlantCaretaker/Results/ (sibling of Unity_Project/) when running inside
-        /// the repository layout, falling back to persistentDataPath in standalone builds.
+        /// Controlled testing entry point to verify paired Proposed vs. Baseline schedule equivalence
+        /// enforcement (including deliberate schedule mismatches, initial-condition mismatches,
+        /// missing paired scenarios, and species/config mismatches).
         /// </summary>
+        public BenchmarkSummaryReport RunCustomControlledPairForTesting(
+            string pairName,
+            BenchmarkScenarioDefinition proposedDef,
+            BenchmarkScenarioDefinition baselineDef,
+            PlantConfig proposedConfigOverride = null,
+            PlantConfig baselineConfigOverride = null)
+        {
+            if (IsRunning) throw new InvalidOperationException("Cannot execute custom controlled pair while another benchmark run is active.");
+            ResolveReferences();
+
+            PlantConfig defaultCfg = simulation != null && simulation.Config != null ? simulation.Config : PlantConfig.CreateRuntimeDefault();
+            PlantConfig propCfg = proposedConfigOverride != null ? proposedConfigOverride : defaultCfg;
+            PlantConfig baseCfg = baselineConfigOverride != null ? baselineConfigOverride : defaultCfg;
+
+            BenchmarkRunOptions opts = new BenchmarkRunOptions
+            {
+                SuiteMode = BenchmarkSuiteMode.Scientific10,
+                ExportResults = false,
+                ExportTrajectories = false
+            };
+
+            BenchmarkSummaryReport report = new BenchmarkSummaryReport
+            {
+                schemaVersion = "2.3-phase2b2",
+                runId = "TEST_PAIR",
+                suiteMode = "ControlledPairTest",
+                generatedUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                unityVersion = Application.unityVersion,
+                executionContext = Application.isPlaying ? "PlayMode" : "EditMode",
+                isolatedExecution = true,
+                allControlledComparisonsValid = true,
+                controlledComparisonStatus = "PASS"
+            };
+
+            IsRunning = true;
+            try
+            {
+                Dictionary<string, BenchmarkScenarioResult> byId = new Dictionary<string, BenchmarkScenarioResult>(2);
+                Dictionary<string, BenchmarkScenarioDefinition> defById = new Dictionary<string, BenchmarkScenarioDefinition>(2);
+                Dictionary<string, ConfigProvenanceInfo> provById = new Dictionary<string, ConfigProvenanceInfo>(2);
+
+                string propId = proposedDef != null ? proposedDef.ScenarioId : "MISSING_PROPOSED";
+                string baseId = baselineDef != null ? baselineDef.ScenarioId : "MISSING_BASELINE";
+
+                if (proposedDef != null)
+                {
+                    proposedDef.Validate();
+                    ConfigProvenanceInfo propProv = PlantConfigProvenance.Inspect(propCfg, proposedDef.Schedule.SpeciesId);
+                    using (BenchmarkIsolationRig rig = BenchmarkIsolationRig.Create(propCfg, baselineModel, proceduralMesh, includeProceduralMesh: false))
+                    {
+                        BenchmarkScenarioResult res = ExecuteScenarioDefinition(rig, proposedDef, "TEST_PAIR", opts, propProv, false, default, null, null, out _);
+                        report.scenarios.Add(res);
+                        byId[proposedDef.ScenarioId] = res;
+                        defById[proposedDef.ScenarioId] = proposedDef;
+                        provById[proposedDef.ScenarioId] = propProv;
+                    }
+                }
+
+                if (baselineDef != null)
+                {
+                    baselineDef.Validate();
+                    ConfigProvenanceInfo baseProv = PlantConfigProvenance.Inspect(baseCfg, baselineDef.Schedule.SpeciesId);
+                    using (BenchmarkIsolationRig rig = BenchmarkIsolationRig.Create(baseCfg, baselineModel, proceduralMesh, includeProceduralMesh: false))
+                    {
+                        BenchmarkScenarioResult res = ExecuteScenarioDefinition(rig, baselineDef, "TEST_PAIR", opts, baseProv, false, default, null, null, out _);
+                        report.scenarios.Add(res);
+                        byId[baselineDef.ScenarioId] = res;
+                        defById[baselineDef.ScenarioId] = baselineDef;
+                        provById[baselineDef.ScenarioId] = baseProv;
+                    }
+                }
+
+                EvaluateAndEnforceEquivalencePair(report, pairName, byId, defById, provById, propId, baseId);
+
+                report.totalScenarios = report.scenarios.Count;
+                int executed = 0, passed = 0, partial = 0, failed = 0;
+                for (int i = 0; i < report.scenarios.Count; i++)
+                {
+                    BenchmarkScenarioResult r = report.scenarios[i];
+                    if (r.executionSucceeded) executed++;
+                    if (r.verificationStatus == "PASS") passed++;
+                    else if (r.verificationStatus == "PARTIAL") partial++;
+                    else failed++;
+                }
+                report.executedScenarios = executed;
+                report.passedScenarios = passed;
+                report.partialScenarios = partial;
+                report.failedScenarios = failed;
+
+                return report;
+            }
+            finally
+            {
+                IsRunning = false;
+            }
+        }
+
+        /// <summary>
+        /// Runs the corrected Phase 2B.1 Euler timestep sensitivity study (0.25s, 0.10s, 0.05s)
+        /// strictly on the canonical 2-second grid (exact 131 samples @ 260s, 91 samples @ 180s),
+        /// exporting both summary metrics and raw trajectories for independent Python recalculation.
+        /// </summary>
+        public TimestepSensitivityReport RunTimestepSensitivityStudy(
+            float[] timesteps = null,
+            string outputDirectoryOverride = null)
+        {
+            if (IsRunning) throw new InvalidOperationException("Cannot execute sensitivity study while another benchmark run is active.");
+
+            ResolveReferences();
+            float[] dts = timesteps != null && timesteps.Length > 0 ? timesteps : new[] { 0.25f, 0.10f, 0.05f };
+            float finestDt = float.MaxValue;
+            for (int i = 0; i < dts.Length; i++)
+            {
+                if (dts[i] <= 0f || float.IsNaN(dts[i])) throw new ArgumentOutOfRangeException(nameof(timesteps));
+                if (dts[i] < finestDt) finestDt = dts[i];
+            }
+
+            PlantConfig cfg = simulation != null && simulation.Config != null ? simulation.Config : PlantConfig.CreateRuntimeDefault();
+            string speciesId = "DefaultPlantConfig";
+
+            TimestepSensitivityReport study = new TimestepSensitivityReport
+            {
+                generatedUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                unityVersion = Application.unityVersion,
+                speciesId = speciesId,
+                referenceDtSeconds = finestDt
+            };
+
+            string[] scenarioIds = { "01_Optimal_Care_Proposed", "04_Overwatering_Stress_Proposed" };
+
+            IsRunning = true;
+            try
+            {
+                using (BenchmarkIsolationRig rig = BenchmarkIsolationRig.Create(cfg, baselineModel, proceduralMesh, includeProceduralMesh: false))
+                {
+                    BenchmarkRunOptions dryOpts = new BenchmarkRunOptions
+                    {
+                        SuiteMode = BenchmarkSuiteMode.Scientific10,
+                        ExportResults = false,
+                        ExportTrajectories = true,
+                        TrajectorySampleIntervalSeconds = 2.0f
+                    };
+
+                    ConfigProvenanceInfo sensProv = PlantConfigProvenance.Inspect(cfg, speciesId);
+                    for (int sc = 0; sc < scenarioIds.Length; sc++)
+                    {
+                        string targetId = scenarioIds[sc];
+                        Dictionary<float, List<BenchmarkTrajectorySample>> trajByDt = new Dictionary<float, List<BenchmarkTrajectorySample>>();
+                        Dictionary<float, TimestepSensitivityEntry> entryByDt = new Dictionary<float, TimestepSensitivityEntry>();
+                        Dictionary<float, Dictionary<string, float>> transTimesByDt = new Dictionary<float, Dictionary<string, float>>();
+
+                        for (int d = 0; d < dts.Length; d++)
+                        {
+                            float dt = dts[d];
+                            List<BenchmarkScenarioDefinition> suite = BenchmarkScenarioCatalog.BuildScientificSuite(cfg, speciesId, dt);
+                            BenchmarkScenarioDefinition def = suite.Find(x => x.ScenarioId == targetId);
+
+                            List<BenchmarkTrajectorySample> traj = new List<BenchmarkTrajectorySample>(256);
+                            BenchmarkScenarioResult res = ExecuteScenarioDefinition(rig, def, $"SENS_dt{dt:F2}", dryOpts, sensProv, false, default, traj, null, out _);
+
+                            // Tag scenarioId with dt in rawTrajectories so Python can load all timesteps from one CSV cleanly
+                            for (int k = 0; k < traj.Count; k++)
+                            {
+                                study.rawTrajectories.Add(traj[k]);
+                            }
+
+                            List<string> transStrings = new List<string>();
+                            Dictionary<string, float> transMap = new Dictionary<string, float>();
+                            for (int k = 0; k < rig.Simulation.TransitionLog.Count; k++)
+                            {
+                                StateTransitionRecord rec = rig.Simulation.TransitionLog[k];
+                                string key = rec.toState.ToString();
+                                // Exact tick time from transition record snapped to dt grid
+                                int transTick = Mathf.RoundToInt(rec.simulationTime / dt);
+                                float exactTransTime = (float)((double)transTick * dt);
+                                transStrings.Add($"{key}@{exactTransTime:F2}s");
+                                if (!transMap.ContainsKey(key)) transMap[key] = exactTransTime;
+                            }
+
+                            int expectedCanonical = Mathf.RoundToInt(def.Schedule.DurationSimSeconds / 2.0f) + 1;
+                            TimestepSensitivityEntry entry = new TimestepSensitivityEntry
+                            {
+                                scenarioId = targetId,
+                                speciesId = speciesId,
+                                durationSimSeconds = def.Schedule.DurationSimSeconds,
+                                dtSeconds = dt,
+                                totalSteps = res.totalSteps,
+                                expectedCanonicalSamples = expectedCanonical,
+                                finalMoisture = res.finalMoisture,
+                                finalLight = res.finalLight,
+                                finalNutrients = res.finalNutrients,
+                                finalHealth = res.finalHealth,
+                                finalGrowth = res.finalGrowth,
+                                finalState = res.finalState,
+                                transitionCount = res.transitionCount,
+                                transitionTimestamps = string.Join("; ", transStrings)
+                            };
+
+                            trajByDt[dt] = traj;
+                            entryByDt[dt] = entry;
+                            transTimesByDt[dt] = transMap;
+                        }
+
+                        List<BenchmarkTrajectorySample> refTraj = trajByDt[finestDt];
+                        Dictionary<string, float> refTrans = transTimesByDt[finestDt];
+
+                        for (int d = 0; d < dts.Length; d++)
+                        {
+                            float dt = dts[d];
+                            TimestepSensitivityEntry entry = entryByDt[dt];
+                            entry.errorVsFinest = ComputeCanonicalGridError(
+                                refTraj,
+                                trajByDt[dt],
+                                entry.expectedCanonicalSamples,
+                                $"Euler_dt={finestDt:F2}s_Ref",
+                                finestDt,
+                                dt);
+
+                            List<string> deltas = new List<string>();
+                            foreach (KeyValuePair<string, float> kv in refTrans)
+                            {
+                                if (transTimesByDt[dt].TryGetValue(kv.Key, out float compT))
+                                {
+                                    float diff = compT - kv.Value;
+                                    deltas.Add($"{kv.Key}:{diff:+0.00;-0.00;0.00}s");
+                                }
+                            }
+                            entry.transitionTimeDeltasVsRef = string.Join("; ", deltas);
+                            study.entries.Add(entry);
+                        }
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(outputDirectoryOverride))
+                {
+                    BenchmarkExporter.ExportSensitivityReport(study, outputDirectoryOverride);
+                }
+
+                return study;
+            }
+            finally
+            {
+                IsRunning = false;
+            }
+        }
+
+        /// <summary>
+        /// Executes the 3 equal-duration matched diagnostic control experiments (Phase 2B.1):
+        /// - 05_Low_Light_Stress_Proposed vs CTRL_05_Low_Light_Matched_Control (220s, L=0.04 vs 0.72)
+        /// - 06_Nutrient_Depletion_Proposed vs CTRL_06_Nutrient_Depletion_Matched_Control (320s, 0 vs 4 fert)
+        /// - 07_Pruning_Recovery_Proposed vs CTRL_07_Pruning_Recovery_Unpruned_Control (200s, Prune vs Unpruned)
+        /// </summary>
+        public MatchedControlsReport RunMatchedControlExperiments(string outputDirectoryOverride = null)
+        {
+            if (IsRunning) throw new InvalidOperationException("Cannot execute matched control experiments while another benchmark run is active.");
+
+            ResolveReferences();
+            PlantConfig cfg = simulation != null && simulation.Config != null ? simulation.Config : PlantConfig.CreateRuntimeDefault();
+            string speciesId = "DefaultPlantConfig";
+            float dt = scientificStepSeconds;
+
+            MatchedControlsReport report = new MatchedControlsReport
+            {
+                generatedUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                unityVersion = Application.unityVersion,
+                speciesId = speciesId
+            };
+
+            IsRunning = true;
+            try
+            {
+                List<BenchmarkScenarioDefinition> sci = BenchmarkScenarioCatalog.BuildScientificSuite(cfg, speciesId, dt);
+                List<BenchmarkScenarioDefinition> ctrls = BenchmarkScenarioCatalog.BuildMatchedDiagnosticControls(cfg, speciesId, dt);
+
+                BenchmarkRunOptions opts = new BenchmarkRunOptions
+                {
+                    SuiteMode = BenchmarkSuiteMode.Scientific10,
+                    ScientificStepSeconds = dt,
+                    TrajectorySampleIntervalSeconds = 2.0f,
+                    ExportResults = false,
+                    ExportTrajectories = true
+                };
+
+                ConfigProvenanceInfo ctrlProv = PlantConfigProvenance.Inspect(cfg, speciesId);
+                using (BenchmarkIsolationRig rig = BenchmarkIsolationRig.Create(cfg, baselineModel, proceduralMesh, includeProceduralMesh: false))
+                {
+                    // 1. Low-Light (220s) vs CTRL_05 (220s)
+                    BenchmarkScenarioDefinition def05 = sci.Find(x => x.ScenarioId == "05_Low_Light_Stress_Proposed");
+                    BenchmarkScenarioDefinition ctrl05 = ctrls.Find(x => x.ScenarioId == "CTRL_05_Low_Light_Matched_Control");
+                    BenchmarkScenarioResult resCtrl05 = ExecuteScenarioDefinition(rig, ctrl05, "CTRL_RUN", opts, ctrlProv, false, default, report.trajectories, null, out MatchedControlReference ctrl05Ref);
+                    BenchmarkScenarioResult res05 = ExecuteScenarioDefinition(rig, def05, "CTRL_RUN", opts, ctrlProv, false, ctrl05Ref, report.trajectories, null, out _);
+                    report.controlResults.Add(resCtrl05);
+                    report.comparisons.Add(new MatchedControlComparisonRecord
+                    {
+                        comparisonName = "LowLight_vs_EqualDurationControl_220s",
+                        treatmentScenarioId = res05.scenarioId,
+                        controlScenarioId = resCtrl05.scenarioId,
+                        durationSimSeconds = 220f,
+                        dtSeconds = dt,
+                        manipulatedVariable = "ExternalLight (0.04 vs 0.72)",
+                        treatmentFinalMoisture = res05.finalMoisture,
+                        controlFinalMoisture = resCtrl05.finalMoisture,
+                        treatmentFinalNutrients = res05.finalNutrients,
+                        controlFinalNutrients = resCtrl05.finalNutrients,
+                        treatmentFinalHealth = res05.finalHealth,
+                        controlFinalHealth = resCtrl05.finalHealth,
+                        treatmentFinalGrowth = res05.finalGrowth,
+                        controlFinalGrowth = resCtrl05.finalGrowth,
+                        treatmentFinalState = res05.finalState,
+                        controlFinalState = resCtrl05.finalState,
+                        deltaGrowthTreatmentMinusControl = res05.finalGrowth - resCtrl05.finalGrowth,
+                        deltaHealthTreatmentMinusControl = res05.finalHealth - resCtrl05.finalHealth,
+                        growthRatioTreatmentOverControl = resCtrl05.finalGrowth > 1e-5f ? res05.finalGrowth / resCtrl05.finalGrowth : 0f,
+                        confoundingAssessment = resCtrl05.diagnosticSummary
+                    });
+
+                    // 2. Nutrient Depletion (320s) vs CTRL_06 (320s)
+                    BenchmarkScenarioDefinition def06 = sci.Find(x => x.ScenarioId == "06_Nutrient_Depletion_Proposed");
+                    BenchmarkScenarioDefinition ctrl06 = ctrls.Find(x => x.ScenarioId == "CTRL_06_Nutrient_Depletion_Matched_Control");
+                    BenchmarkScenarioResult resCtrl06 = ExecuteScenarioDefinition(rig, ctrl06, "CTRL_RUN", opts, ctrlProv, false, default, report.trajectories, null, out MatchedControlReference ctrl06Ref);
+                    BenchmarkScenarioResult res06 = ExecuteScenarioDefinition(rig, def06, "CTRL_RUN", opts, ctrlProv, false, ctrl06Ref, report.trajectories, null, out _);
+                    report.controlResults.Add(resCtrl06);
+                    report.comparisons.Add(new MatchedControlComparisonRecord
+                    {
+                        comparisonName = "NutrientDepletion_vs_NutrientSufficientControl_320s",
+                        treatmentScenarioId = res06.scenarioId,
+                        controlScenarioId = resCtrl06.scenarioId,
+                        durationSimSeconds = 320f,
+                        dtSeconds = dt,
+                        manipulatedVariable = "Fertilizer (0 vs 4 scheduled applications)",
+                        treatmentFinalMoisture = res06.finalMoisture,
+                        controlFinalMoisture = resCtrl06.finalMoisture,
+                        treatmentFinalNutrients = res06.finalNutrients,
+                        controlFinalNutrients = resCtrl06.finalNutrients,
+                        treatmentFinalHealth = res06.finalHealth,
+                        controlFinalHealth = resCtrl06.finalHealth,
+                        treatmentFinalGrowth = res06.finalGrowth,
+                        controlFinalGrowth = resCtrl06.finalGrowth,
+                        treatmentFinalState = res06.finalState,
+                        controlFinalState = resCtrl06.finalState,
+                        deltaGrowthTreatmentMinusControl = res06.finalGrowth - resCtrl06.finalGrowth,
+                        deltaHealthTreatmentMinusControl = res06.finalHealth - resCtrl06.finalHealth,
+                        growthRatioTreatmentOverControl = resCtrl06.finalGrowth > 1e-5f ? res06.finalGrowth / resCtrl06.finalGrowth : 0f,
+                        confoundingAssessment = $"Treatment: {res06.diagnosticSummary} | Control: {resCtrl06.diagnosticSummary}"
+                    });
+
+                    // 3. Pruning Recovery (200s) vs CTRL_07 Unpruned (200s) + Full Action Audit
+                    BenchmarkScenarioDefinition def07 = sci.Find(x => x.ScenarioId == "07_Pruning_Recovery_Proposed");
+                    BenchmarkScenarioDefinition ctrl07 = ctrls.Find(x => x.ScenarioId == "CTRL_07_Pruning_Recovery_Unpruned_Control");
+                    BenchmarkScenarioResult res07 = ExecuteScenarioDefinition(rig, def07, "CTRL_RUN", opts, ctrlProv, false, default, report.trajectories, report.actionAudits, out _);
+                    BenchmarkScenarioResult resCtrl07 = ExecuteScenarioDefinition(rig, ctrl07, "CTRL_RUN", opts, ctrlProv, false, default, report.trajectories, report.actionAudits, out _);
+                    report.controlResults.Add(resCtrl07);
+                    report.comparisons.Add(new MatchedControlComparisonRecord
+                    {
+                        comparisonName = "PruningRecovery_vs_UnprunedControl_200s",
+                        treatmentScenarioId = res07.scenarioId,
+                        controlScenarioId = resCtrl07.scenarioId,
+                        durationSimSeconds = 200f,
+                        dtSeconds = dt,
+                        manipulatedVariable = "Prune interventions at t=68s & t=74s (present vs omitted)",
+                        treatmentFinalMoisture = res07.finalMoisture,
+                        controlFinalMoisture = resCtrl07.finalMoisture,
+                        treatmentFinalNutrients = res07.finalNutrients,
+                        controlFinalNutrients = resCtrl07.finalNutrients,
+                        treatmentFinalHealth = res07.finalHealth,
+                        controlFinalHealth = resCtrl07.finalHealth,
+                        treatmentFinalGrowth = res07.finalGrowth,
+                        controlFinalGrowth = resCtrl07.finalGrowth,
+                        treatmentFinalState = res07.finalState,
+                        controlFinalState = resCtrl07.finalState,
+                        deltaGrowthTreatmentMinusControl = res07.finalGrowth - resCtrl07.finalGrowth,
+                        deltaHealthTreatmentMinusControl = res07.finalHealth - resCtrl07.finalHealth,
+                        growthRatioTreatmentOverControl = resCtrl07.finalGrowth > 1e-5f ? res07.finalGrowth / resCtrl07.finalGrowth : 0f,
+                        confoundingAssessment = $"Pruned: {res07.diagnosticSummary} | Unpruned: {resCtrl07.diagnosticSummary}"
+                    });
+                }
+
+                if (!string.IsNullOrWhiteSpace(outputDirectoryOverride))
+                {
+                    BenchmarkExporter.ExportMatchedControlsReport(report, outputDirectoryOverride);
+                }
+
+                return report;
+            }
+            finally
+            {
+                IsRunning = false;
+            }
+        }
+
+        private BenchmarkScenarioResult ExecuteScenarioDefinition(
+            BenchmarkIsolationRig rig,
+            BenchmarkScenarioDefinition def,
+            string runId,
+            BenchmarkRunOptions options,
+            ConfigProvenanceInfo provenance,
+            bool rebuildMeshEvery4Ticks,
+            MatchedControlReference matchedControl,
+            List<BenchmarkTrajectorySample> outTrajectories,
+            List<BenchmarkActionAuditRecord> outActionAudits,
+            out MatchedControlReference outControlRef)
+        {
+            PlantSimulation isolatedSim = rig.Simulation;
+            ProceduralPlantMesh isolatedMesh = rig.ProceduralMesh;
+            BenchmarkCareSchedule schedule = def.Schedule;
+
+            List<BenchmarkTrajectorySample> referenceTraj = null;
+            if (def.CompareAgainstAcceleratedStep)
+            {
+                referenceTraj = RunReferenceTrajectory(rig, def, schedule.StepSizeSeconds, options.TrajectorySampleIntervalSeconds);
+            }
+
+            float execDt = def.CompareAgainstAcceleratedStep ? def.AcceleratedComparisonDt : schedule.StepSizeSeconds;
+            BenchmarkCareSchedule execSchedule = def.CompareAgainstAcceleratedStep
+                ? RequantizeScheduleForTimestep(schedule, execDt)
+                : schedule;
+
+            isolatedSim.SetBaselineMode(def.UseBaselineModel);
+            isolatedSim.ConfigureScenarioState(
+                execSchedule.InitialMoisture,
+                execSchedule.InitialLight,
+                execSchedule.InitialNutrients,
+                execSchedule.InitialHealth,
+                execSchedule.InitialGrowth);
+            isolatedSim.SetExternalLight(execSchedule.ConstantAmbientLight);
+
+            int totalSteps = execSchedule.TotalTicks;
+            int sampleStride = Mathf.Max(1, Mathf.RoundToInt(Mathf.Max(execDt, options.TrajectorySampleIntervalSeconds) / execDt));
+
+            ScenarioExecutionContext ctx = new ScenarioExecutionContext
+            {
+                Simulation = isolatedSim,
+                Config = isolatedSim.Config,
+                ConfigProvenance = provenance,
+                Schedule = execSchedule,
+                MatchedControl = matchedControl
+            };
+
+            PlantState lastState = isolatedSim.CurrentState;
+            ctx.VisitedStates.Add(lastState);
+            ctx.OrderedStateSequence.Add(lastState);
+            UpdateMinMaxAndBounds(ctx, isolatedSim);
+
+            // Track exact moisture-stress intervals (M < config.moistureCriticalLow) directly from simulation ticks
+            float droughtThreshold = isolatedSim.Config != null ? isolatedSim.Config.moistureCriticalLow : 0.18f;
+            List<string> droughtIntervals = new List<string>(4);
+            bool inDrought = isolatedSim.Moisture < droughtThreshold;
+            float droughtStart = inDrought ? 0f : -1f;
+            float droughtEnd = inDrought ? 0f : -1f;
+            float droughtMinM = inDrought ? isolatedSim.Moisture : 1f;
+            float droughtMinT = inDrought ? 0f : -1f;
+
+            // Keyed by 1-based completedTick so action at time T fires when completedTick * dt == T
+            Dictionary<int, List<ScheduledCareAction>> actionsByCompletedTick = null;
+            if (def.LegacyAdaptivePolicy == null && execSchedule.Actions.Count > 0)
+            {
+                actionsByCompletedTick = new Dictionary<int, List<ScheduledCareAction>>();
+                for (int a = 0; a < execSchedule.Actions.Count; a++)
+                {
+                    ScheduledCareAction act = execSchedule.Actions[a];
+                    if (!actionsByCompletedTick.TryGetValue(act.tickIndex, out List<ScheduledCareAction> bucket))
+                    {
+                        bucket = new List<ScheduledCareAction>(2);
+                        actionsByCompletedTick[act.tickIndex] = bucket;
+                    }
+                    bucket.Add(act);
+                }
+            }
+
+            List<BenchmarkTrajectorySample> localTraj = new List<BenchmarkTrajectorySample>(totalSteps / sampleStride + 16);
+            int canonicalCount = 0;
+
+            // Initial canonical grid sample at t = 0.000s
+            localTraj.Add(CreateTrajectorySample(def, runId, options.SuiteMode.ToString(), execSchedule, execDt, 0f, true, "periodic", isolatedSim, string.Empty, string.Empty));
+            canonicalCount++;
+
+            int totalScheduled = 0, totalExecuted = 0, totalEffective = 0, meshRebuilds = 0;
+            Stopwatch scenarioSw = Stopwatch.StartNew();
+            Stopwatch simStepSw = new Stopwatch();
+            Stopwatch meshSw = new Stopwatch();
+
+            for (int tick = 0; tick < totalSteps; tick++)
+            {
+                options.OnStepHook?.Invoke(def.ScenarioName, tick);
+
+                int completedTick = tick + 1;
+                float exactSimTime = (float)((double)completedTick * execDt);
+                float legacyTime = tick * execDt;
+                string careEvent = string.Empty;
+                string transitionEvent = string.Empty;
+
+                simStepSw.Start();
+                isolatedSim.SetExternalLight(execSchedule.ConstantAmbientLight);
+                isolatedSim.StepSimulation(execDt);
+
+                if (def.LegacyAdaptivePolicy != null)
+                {
+                    (int sch, int exe, int eff, string ev) = def.LegacyAdaptivePolicy(isolatedSim, tick, legacyTime);
+                    totalScheduled += sch;
+                    totalExecuted += exe;
+                    totalEffective += eff;
+                    careEvent = ev;
+                }
+                else if (actionsByCompletedTick != null && actionsByCompletedTick.TryGetValue(completedTick, out List<ScheduledCareAction> dueActions))
+                {
+                    for (int a = 0; a < dueActions.Count; a++)
+                    {
+                        ScheduledCareAction act = dueActions[a];
+                        totalScheduled++;
+                        totalExecuted++;
+
+                        if (act.actionType == BenchmarkCareActionType.Water && isolatedSim.CurrentState == PlantState.Wilting)
+                        {
+                            ctx.EnteredStressBeforeRecovery = true;
+                        }
+
+                        bool ok = ExecuteScheduledActionWithAudit(def.ScenarioId, completedTick, exactSimTime, isolatedSim, act, ctx, outActionAudits);
+                        if (ok) totalEffective++;
+
+                        string token = $"{act.actionType}({act.multiplier.ToString("F1", CultureInfo.InvariantCulture)})";
+                        careEvent = string.IsNullOrEmpty(careEvent) ? token : careEvent + "+" + token;
+                    }
+                }
+                simStepSw.Stop();
+
+                UpdateMinMaxAndBounds(ctx, isolatedSim);
+
+                // Record exact pre-drought 120s checkpoint if within scenario duration
+                if (!ctx.Has120sCheckpoint && Mathf.Abs(exactSimTime - 120f) <= execDt * 0.51f)
+                {
+                    ctx.Has120sCheckpoint = true;
+                    ctx.GrowthAt120s = isolatedSim.Growth;
+                    ctx.HealthAt120s = isolatedSim.Health;
+                }
+
+                // Track exact moisture-stress intervals (M < droughtThreshold)
+                if (isolatedSim.Moisture < droughtThreshold)
+                {
+                    if (!inDrought)
+                    {
+                        inDrought = true;
+                        droughtStart = exactSimTime;
+                        droughtEnd = exactSimTime;
+                        droughtMinM = isolatedSim.Moisture;
+                        droughtMinT = exactSimTime;
+                    }
+                    else
+                    {
+                        droughtEnd = exactSimTime;
+                        if (isolatedSim.Moisture < droughtMinM)
+                        {
+                            droughtMinM = isolatedSim.Moisture;
+                            droughtMinT = exactSimTime;
+                        }
+                    }
+                }
+                else if (inDrought)
+                {
+                    droughtIntervals.Add(string.Format(
+                        CultureInfo.InvariantCulture,
+                        "{0:F2}s..{1:F2}s(minM={2:F4}@{3:F2}s)",
+                        droughtStart, droughtEnd, droughtMinM, droughtMinT));
+                    inDrought = false;
+                }
+
+                if (isolatedSim.CurrentState != lastState)
+                {
+                    PlantState prior = lastState;
+                    PlantState next = isolatedSim.CurrentState;
+                    if (prior == PlantState.Wilting && next != PlantState.Dormant && isolatedSim.Health < isolatedSim.Config.recoveryHealthThreshold)
+                    {
+                        ctx.ExitedWiltingBelowRecoveryThreshold = true;
+                    }
+                    lastState = next;
+                    ctx.VisitedStates.Add(next);
+                    ctx.OrderedStateSequence.Add(next);
+                    transitionEvent = $"{prior}->{next}";
+                    if (isolatedSim.TransitionLog.Count > 0)
+                    {
+                        ctx.Transitions.Add(isolatedSim.TransitionLog[isolatedSim.TransitionLog.Count - 1]);
+                    }
+                }
+
+                if (rebuildMeshEvery4Ticks && isolatedMesh != null && (tick % 4 == 0 || tick == totalSteps - 1))
+                {
+                    meshSw.Start();
+                    isolatedMesh.RebuildMeshNow();
+                    meshSw.Stop();
+                    meshRebuilds++;
+                }
+
+                bool isCanonical = (completedTick % sampleStride == 0) || (completedTick == totalSteps);
+                bool hasEvent = !string.IsNullOrEmpty(careEvent) || !string.IsNullOrEmpty(transitionEvent);
+
+                if (isCanonical || hasEvent)
+                {
+                    string kind = isCanonical && hasEvent ? "periodic+event" : (isCanonical ? "periodic" : "event");
+                    localTraj.Add(CreateTrajectorySample(def, runId, options.SuiteMode.ToString(), execSchedule, execDt, exactSimTime, isCanonical, kind, isolatedSim, careEvent, transitionEvent));
+                    if (isCanonical) canonicalCount++;
+                }
+            }
+
+            if (inDrought)
+            {
+                droughtIntervals.Add(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0:F2}s..{1:F2}s(minM={2:F4}@{3:F2}s)",
+                    droughtStart, droughtEnd, droughtMinM, droughtMinT));
+                inDrought = false;
+            }
+            ctx.MoistureStressIntervalSummary = droughtIntervals.Count > 0 ? string.Join("; ", droughtIntervals) : "none";
+
+            if (isolatedMesh != null)
+            {
+                meshSw.Start();
+                isolatedMesh.RebuildMeshNow();
+                meshSw.Stop();
+                meshRebuilds++;
+            }
+
+            scenarioSw.Stop();
+
+            if (referenceTraj != null)
+            {
+                int expectedCanonical = Mathf.RoundToInt(execSchedule.DurationSimSeconds / Mathf.Max(execDt, options.TrajectorySampleIntervalSeconds)) + 1;
+                ctx.NumericalError = ComputeCanonicalGridError(
+                    referenceTraj,
+                    localTraj,
+                    expectedCanonical,
+                    $"Euler_dt={schedule.StepSizeSeconds:F2}s_Ref",
+                    schedule.StepSizeSeconds,
+                    execDt);
+            }
+
+            ScenarioVerificationOutcome outcome = def.Verifier(ctx);
+
+            bool careRateAvailable = totalExecuted > 0;
+            float careEffectiveRate = careRateAvailable ? (float)totalEffective / totalExecuted : 0f;
+
+            InteractionBenchmarkSummary interactionSummary = interactionAdapter != null
+                ? interactionAdapter.RunInteractionSuite(def.ScenarioName)
+                : default;
+
+            float totalWallMs = (float)scenarioSw.Elapsed.TotalMilliseconds;
+            float avgSimMs = (float)(simStepSw.Elapsed.TotalMilliseconds / totalSteps);
+            float avgTotalMs = totalWallMs / totalSteps;
+            bool meshTimingAvailable = meshRebuilds > 0;
+            float avgMeshMs = meshTimingAvailable ? (float)(meshSw.Elapsed.TotalMilliseconds / meshRebuilds) : 0f;
+
+            if (outTrajectories != null) outTrajectories.AddRange(localTraj);
+
+            string[] seqNames = new string[ctx.OrderedStateSequence.Count];
+            for (int i = 0; i < ctx.OrderedStateSequence.Count; i++) seqNames[i] = ctx.OrderedStateSequence[i].ToString();
+
+            bool execOk = ctx.AllValuesFiniteAndInBounds;
+            string status;
+            if (!execOk || !outcome.HypothesisValidated) status = "FAIL";
+            else if (def.HasBlockedRequiredSubtests) status = "PARTIAL";
+            else status = "PASS";
+
+            outControlRef = new MatchedControlReference
+            {
+                provided = true,
+                controlScenarioId = def.ScenarioId,
+                speciesId = execSchedule.SpeciesId,
+                configParameterFingerprintSha256 = provenance.parameterFingerprintSha256,
+                durationSimSeconds = execSchedule.DurationSimSeconds,
+                stepSizeSimSeconds = execDt,
+                controlExternalLight = execSchedule.ConstantAmbientLight,
+                nonLightScheduleSignature = execSchedule.NonLightScheduleSignature,
+                controlFinalGrowth = isolatedSim.Growth,
+                controlFinalHealth = isolatedSim.Health,
+                controlGrowthAt120s = ctx.Has120sCheckpoint ? ctx.GrowthAt120s : float.NaN,
+                controlHealthAt120s = ctx.Has120sCheckpoint ? ctx.HealthAt120s : float.NaN,
+                controlMinMoisture = ctx.MinMoisture,
+                controlDroughtIntervalsSummary = ctx.MoistureStressIntervalSummary,
+                controlAllFiniteAndInBounds = ctx.AllValuesFiniteAndInBounds
+            };
+
+            return new BenchmarkScenarioResult
+            {
+                scenarioId = def.ScenarioId,
+                scenarioName = def.ScenarioName,
+                runId = runId,
+                suiteMode = options.SuiteMode.ToString(),
+                modelType = def.UseBaselineModel ? "Baseline" : "Proposed",
+                speciesId = execSchedule.SpeciesId,
+                configAssetName = provenance.configAssetName,
+                configSourceType = provenance.configSourceType,
+                configParameterFingerprintSha256 = provenance.parameterFingerprintSha256,
+                scientificObjective = def.ScientificObjective,
+                carePolicyMode = def.CarePolicyMode,
+                scheduleId = schedule.ScheduleId,
+                scheduleHash = schedule.ScheduleHash,
+                durationSimSeconds = execSchedule.DurationSimSeconds,
+                stepSizeSimSeconds = execDt,
+                totalSteps = totalSteps,
+
+                finalMoisture = isolatedSim.Moisture,
+                finalLight = isolatedSim.LightExposure,
+                finalNutrients = isolatedSim.Nutrients,
+                finalHealth = isolatedSim.Health,
+                finalGrowth = isolatedSim.Growth,
+                finalState = isolatedSim.CurrentState.ToString(),
+                transitionCount = isolatedSim.TransitionLog.Count,
+                transitionSequence = string.Join(" -> ", seqNames),
+
+                executionSucceeded = execOk,
+                hypothesisValidated = outcome.HypothesisValidated,
+                verificationStatus = status,
+                stateVerificationPassed = status == "PASS",
+                verificationNote = outcome.Note,
+                failureReasons = outcome.FailureReasons.Count > 0 ? string.Join(" | ", outcome.FailureReasons) : string.Empty,
+                diagnosticSummary = outcome.DiagnosticSummary ?? string.Empty,
+                blockedSubtests = def.BlockedSubtests ?? string.Empty,
+                pairedComparisonChecked = false,
+                pairedComparisonValid = true,
+                pairedComparisonStatus = "NOT_APPLICABLE",
+                matchedControlChecked = outcome.MatchedControlChecked,
+                matchedControlValid = outcome.MatchedControlChecked ? outcome.MatchedControlValid : true,
+                matchedControlId = outcome.MatchedControlId ?? string.Empty,
+                matchedControlSummary = outcome.MatchedControlSummary ?? string.Empty,
+                moistureStressIntervalSummary = ctx.MoistureStressIntervalSummary,
+
+                scheduledCareActions = totalScheduled,
+                executedSimCareActions = totalExecuted,
+                simCareEffectiveActions = totalEffective,
+                simCareEffectiveRateAvailable = careRateAvailable,
+                simCareEffectiveRate = careEffectiveRate,
+
+                raycastInteractionMeasured = interactionSummary.measured,
+                raycastAttempts = interactionSummary.attempts,
+                raycastSuccessfulApplications = interactionSummary.successfulApplications,
+                raycastCorrectRejections = interactionSummary.correctRejections,
+                raycastInteractionAccuracy = interactionSummary.accuracy,
+                raycastLatencyAvailable = interactionSummary.latencyAvailable,
+                avgRaycastLatencyMs = interactionSummary.avgLatencyMs,
+
+                avgSimStepTimeMs = avgSimMs,
+                meshRebuildCount = meshRebuilds,
+                meshRebuildTimingAvailable = meshTimingAvailable,
+                avgMeshRebuildTimeMs = avgMeshMs,
+                avgTotalStepTimeMs = avgTotalMs,
+                totalWallTimeMs = totalWallMs,
+
+                renderedFpsMeasured = false,
+                measuredRenderedFps = 0f,
+                measuredRenderedFrameTimeMs = 0f,
+
+                numericalError = ctx.NumericalError,
+
+                finalMeshVertices = isolatedMesh != null ? isolatedMesh.VertexCount : 0,
+                finalMeshTriangles = isolatedMesh != null ? isolatedMesh.TriangleCount : 0,
+                trajectorySampleCount = localTraj.Count,
+                canonicalGridSampleCount = canonicalCount
+            };
+        }
+
+        private static bool ExecuteScheduledActionWithAudit(
+            string scenarioId,
+            int completedTick,
+            float simTimeSeconds,
+            PlantSimulation sim,
+            ScheduledCareAction action,
+            ScenarioExecutionContext ctx,
+            List<BenchmarkActionAuditRecord> outAudits)
+        {
+            float preM = sim.Moisture;
+            float preN = sim.Nutrients;
+            float preH = sim.Health;
+            PlantState preState = sim.CurrentState;
+            bool ok = false;
+
+            switch (action.actionType)
+            {
+                case BenchmarkCareActionType.Water:
+                    ok = sim.ApplyWater(action.multiplier);
+                    break;
+                case BenchmarkCareActionType.Fertilize:
+                    ok = sim.ApplyFertilizer(action.multiplier);
+                    break;
+                case BenchmarkCareActionType.Prune:
+                    if (!ctx.PruneExecuted)
+                    {
+                        ctx.FirstPruneStage = preState;
+                        ctx.FirstPruneHealthBefore = preH;
+                        ctx.FirstPruneMoistureBefore = preM;
+                    }
+                    ok = sim.ApplyPrune();
+                    if (!ctx.PruneExecuted)
+                    {
+                        ctx.FirstPruneHealthAfter = sim.Health;
+                        ctx.FirstPruneMoistureAfter = sim.Moisture;
+                        ctx.PruneExecuted = true;
+                    }
+                    break;
+            }
+
+            if (outAudits != null)
+            {
+                string classification = "effective";
+                string reason = "Action accepted by PlantSimulation and returned true.";
+                if (!ok)
+                {
+                    if (action.actionType == BenchmarkCareActionType.Water && preM >= 0.98f)
+                    {
+                        classification = "ineffective_saturated_clamped";
+                        reason = $"PlantSimulation.ApplyWater returned false because pre-action moisture ({preM:F4}) >= 0.98 saturation threshold; moisture clamped to 1.0 while root-oxygen penalty still applied.";
+                    }
+                    else if (action.actionType == BenchmarkCareActionType.Fertilize && preN >= 0.98f)
+                    {
+                        classification = "ineffective_saturated_clamped";
+                        reason = $"PlantSimulation.ApplyFertilizer returned false because pre-action nutrients ({preN:F4}) >= 0.98 saturation threshold.";
+                    }
+                    else if (action.actionType == BenchmarkCareActionType.Prune)
+                    {
+                        classification = "ineffective_already_healthy";
+                        reason = $"PlantSimulation.ApplyPrune returned false because plant was already healthy (H={preH:F4} >= 0.96) and not overwatered (M={preM:F4}).";
+                    }
+                    else
+                    {
+                        classification = "ineffective_other";
+                        reason = "PlantSimulation care method returned false.";
+                    }
+                }
+
+                outAudits.Add(new BenchmarkActionAuditRecord
+                {
+                    scenarioId = scenarioId,
+                    completedTick = completedTick,
+                    simTimeSeconds = simTimeSeconds,
+                    actionType = action.actionType.ToString(),
+                    requestedMultiplier = action.multiplier,
+                    actualReturnValue = ok,
+                    classification = classification,
+                    reason = reason,
+                    preFsmState = preState.ToString(),
+                    postFsmState = sim.CurrentState.ToString(),
+                    preMoisture = preM,
+                    postMoisture = sim.Moisture,
+                    preNutrients = preN,
+                    postNutrients = sim.Nutrients,
+                    preHealth = preH,
+                    postHealth = sim.Health,
+                    deltaMoisture = sim.Moisture - preM,
+                    deltaNutrients = sim.Nutrients - preN,
+                    deltaHealth = sim.Health - preH
+                });
+            }
+
+            return ok;
+        }
+
+        private static List<BenchmarkTrajectorySample> RunReferenceTrajectory(
+            BenchmarkIsolationRig rig,
+            BenchmarkScenarioDefinition def,
+            float refDt,
+            float sampleIntervalSec)
+        {
+            PlantSimulation sim = rig.Simulation;
+            BenchmarkCareSchedule sched = def.Schedule;
+
+            sim.SetBaselineMode(def.UseBaselineModel);
+            sim.ConfigureScenarioState(
+                sched.InitialMoisture,
+                sched.InitialLight,
+                sched.InitialNutrients,
+                sched.InitialHealth,
+                sched.InitialGrowth);
+            sim.SetExternalLight(sched.ConstantAmbientLight);
+
+            Dictionary<int, List<ScheduledCareAction>> actionsByCompletedTick = new Dictionary<int, List<ScheduledCareAction>>();
+            for (int i = 0; i < sched.Actions.Count; i++)
+            {
+                ScheduledCareAction a = sched.Actions[i];
+                if (!actionsByCompletedTick.TryGetValue(a.tickIndex, out List<ScheduledCareAction> bucket))
+                {
+                    bucket = new List<ScheduledCareAction>(2);
+                    actionsByCompletedTick[a.tickIndex] = bucket;
+                }
+                bucket.Add(a);
+            }
+
+            int stride = Mathf.Max(1, Mathf.RoundToInt(Mathf.Max(refDt, sampleIntervalSec) / refDt));
+            List<BenchmarkTrajectorySample> list = new List<BenchmarkTrajectorySample>(sched.TotalTicks / stride + 4);
+            list.Add(CreateTrajectorySample(def, "REF", "Reference", sched, refDt, 0f, true, "periodic", sim, string.Empty, string.Empty));
+
+            for (int tick = 0; tick < sched.TotalTicks; tick++)
+            {
+                int completedTick = tick + 1;
+                sim.SetExternalLight(sched.ConstantAmbientLight);
+                sim.StepSimulation(refDt);
+
+                if (actionsByCompletedTick.TryGetValue(completedTick, out List<ScheduledCareAction> due))
+                {
+                    for (int a = 0; a < due.Count; a++)
+                    {
+                        switch (due[a].actionType)
+                        {
+                            case BenchmarkCareActionType.Water: sim.ApplyWater(due[a].multiplier); break;
+                            case BenchmarkCareActionType.Fertilize: sim.ApplyFertilizer(due[a].multiplier); break;
+                            case BenchmarkCareActionType.Prune: sim.ApplyPrune(); break;
+                        }
+                    }
+                }
+
+                bool isCanonical = (completedTick % stride == 0) || (completedTick == sched.TotalTicks);
+                if (isCanonical)
+                {
+                    float exactRefTime = (float)((double)completedTick * refDt);
+                    list.Add(CreateTrajectorySample(def, "REF", "Reference", sched, refDt, exactRefTime, true, "periodic", sim, string.Empty, string.Empty));
+                }
+            }
+
+            return list;
+        }
+
+        private static BenchmarkCareSchedule RequantizeScheduleForTimestep(BenchmarkCareSchedule baseSchedule, float newDt)
+        {
+            List<ScheduledCareAction> mapped = new List<ScheduledCareAction>(baseSchedule.Actions.Count);
+            for (int i = 0; i < baseSchedule.Actions.Count; i++)
+            {
+                ScheduledCareAction a = baseSchedule.Actions[i];
+                int newCompletedTick = Mathf.RoundToInt(a.scheduledTimeSeconds / newDt);
+                mapped.Add(new ScheduledCareAction
+                {
+                    tickIndex = newCompletedTick,
+                    scheduledTimeSeconds = (float)((double)newCompletedTick * newDt),
+                    actionType = a.actionType,
+                    multiplier = a.multiplier
+                });
+            }
+
+            return new BenchmarkCareSchedule(
+                baseSchedule.ScheduleId,
+                baseSchedule.SpeciesId,
+                baseSchedule.DurationSimSeconds,
+                newDt,
+                baseSchedule.InitialMoisture,
+                baseSchedule.InitialLight,
+                baseSchedule.InitialNutrients,
+                baseSchedule.InitialHealth,
+                baseSchedule.InitialGrowth,
+                baseSchedule.ConstantAmbientLight,
+                mapped);
+        }
+
+        /// <summary>
+        /// Computes per-variable RMSE/SSE and aggregate RMSE/SSE strictly across the canonical 2-second
+        /// time grid (isCanonicalGrid == true). Throws if duplicate or missing grid timestamps occur.
+        /// </summary>
+        private static BenchmarkNumericalErrorMetrics ComputeCanonicalGridError(
+            IReadOnlyList<BenchmarkTrajectorySample> reference,
+            IReadOnlyList<BenchmarkTrajectorySample> comparison,
+            int expectedGridCount,
+            string referenceLabel,
+            float refDt,
+            float compDt)
+        {
+            Dictionary<int, BenchmarkTrajectorySample> refGrid = ExtractCanonicalGrid(reference, "reference");
+            Dictionary<int, BenchmarkTrajectorySample> compGrid = ExtractCanonicalGrid(comparison, "comparison");
+
+            if (refGrid.Count != expectedGridCount || compGrid.Count != expectedGridCount)
+            {
+                throw new InvalidOperationException(
+                    $"Canonical 2s grid count mismatch: expected={expectedGridCount}, ref={refGrid.Count}, comp={compGrid.Count}.");
+            }
+
+            double sseM = 0.0, sseL = 0.0, sseN = 0.0, sseH = 0.0, sseG = 0.0;
+            float maxM = 0f, maxL = 0f, maxN = 0f, maxH = 0f, maxG = 0f, maxAbs = 0f;
+            int matched = 0;
+
+            foreach (KeyValuePair<int, BenchmarkTrajectorySample> kv in refGrid)
+            {
+                if (!compGrid.TryGetValue(kv.Key, out BenchmarkTrajectorySample c))
+                {
+                    throw new InvalidOperationException($"Missing canonical timestamp key={kv.Key} in comparison trajectory.");
+                }
+
+                BenchmarkTrajectorySample r = kv.Value;
+                float dm = Mathf.Abs(c.moisture - r.moisture);
+                float dl = Mathf.Abs(c.light - r.light);
+                float dn = Mathf.Abs(c.nutrients - r.nutrients);
+                float dh = Mathf.Abs(c.health - r.health);
+                float dg = Mathf.Abs(c.growth - r.growth);
+
+                if (dm > maxM) maxM = dm;
+                if (dl > maxL) maxL = dl;
+                if (dn > maxN) maxN = dn;
+                if (dh > maxH) maxH = dh;
+                if (dg > maxG) maxG = dg;
+
+                float ptMax = Mathf.Max(dm, Mathf.Max(dl, Mathf.Max(dn, Mathf.Max(dh, dg))));
+                if (ptMax > maxAbs) maxAbs = ptMax;
+
+                sseM += (double)dm * dm;
+                sseL += (double)dl * dl;
+                sseN += (double)dn * dn;
+                sseH += (double)dh * dh;
+                sseG += (double)dg * dg;
+                matched++;
+            }
+
+            double totalSse = sseM + sseL + sseN + sseH + sseG;
+            int aggDenom = matched * 5;
+
+            return new BenchmarkNumericalErrorMetrics
+            {
+                available = matched > 0,
+                canonicalGridOnly = true,
+                referenceLabel = referenceLabel,
+                referenceDtSeconds = refDt,
+                comparisonDtSeconds = compDt,
+                matchedSampleCount = matched,
+                aggregateDenominator = aggDenom,
+                maxAbsError = maxAbs,
+                rmse = aggDenom > 0 ? (float)Math.Sqrt(totalSse / aggDenom) : 0f,
+                sse = (float)totalSse,
+                maxErrorMoisture = maxM,
+                maxErrorLight = maxL,
+                maxErrorNutrients = maxN,
+                maxErrorHealth = maxH,
+                maxErrorGrowth = maxG,
+                rmseMoisture = matched > 0 ? (float)Math.Sqrt(sseM / matched) : 0f,
+                rmseLight = matched > 0 ? (float)Math.Sqrt(sseL / matched) : 0f,
+                rmseNutrients = matched > 0 ? (float)Math.Sqrt(sseN / matched) : 0f,
+                rmseHealth = matched > 0 ? (float)Math.Sqrt(sseH / matched) : 0f,
+                rmseGrowth = matched > 0 ? (float)Math.Sqrt(sseG / matched) : 0f,
+                sseMoisture = (float)sseM,
+                sseLight = (float)sseL,
+                sseNutrients = (float)sseN,
+                sseHealth = (float)sseH,
+                sseGrowth = (float)sseG
+            };
+        }
+
+        private static Dictionary<int, BenchmarkTrajectorySample> ExtractCanonicalGrid(
+            IReadOnlyList<BenchmarkTrajectorySample> samples,
+            string label)
+        {
+            Dictionary<int, BenchmarkTrajectorySample> map = new Dictionary<int, BenchmarkTrajectorySample>(samples.Count);
+            for (int i = 0; i < samples.Count; i++)
+            {
+                if (!samples[i].isCanonicalGrid) continue;
+                int key = Mathf.RoundToInt(samples[i].simTimeSeconds * 100f);
+                if (map.ContainsKey(key))
+                {
+                    throw new InvalidOperationException($"Duplicate canonical timestamp {samples[i].simTimeSeconds:F3}s in {label} trajectory.");
+                }
+                map[key] = samples[i];
+            }
+            return map;
+        }
+
+        private static BenchmarkTrajectorySample CreateTrajectorySample(
+            BenchmarkScenarioDefinition def,
+            string runId,
+            string suiteMode,
+            BenchmarkCareSchedule schedule,
+            float dt,
+            float exactSimTimeSeconds,
+            bool isCanonicalGrid,
+            string sampleKind,
+            PlantSimulation sim,
+            string careEvent,
+            string transitionEvent)
+        {
+            return new BenchmarkTrajectorySample
+            {
+                scenarioId = def.ScenarioId,
+                runId = runId,
+                suiteMode = suiteMode,
+                modelType = def.UseBaselineModel ? "Baseline" : "Proposed",
+                speciesId = schedule.SpeciesId,
+                scheduleId = schedule.ScheduleId,
+                scheduleHash = schedule.ScheduleHash,
+                dtSeconds = dt,
+                simTimeSeconds = exactSimTimeSeconds,
+                isCanonicalGrid = isCanonicalGrid,
+                sampleKind = sampleKind,
+                moisture = sim.Moisture,
+                light = sim.LightExposure,
+                nutrients = sim.Nutrients,
+                health = sim.Health,
+                growth = sim.Growth,
+                fsmState = sim.CurrentState.ToString(),
+                careEvent = careEvent ?? string.Empty,
+                transitionEvent = transitionEvent ?? string.Empty,
+                renderedFpsMeasured = false,
+                raycastInteractionMeasured = false
+            };
+        }
+
+        private static void UpdateMinMaxAndBounds(ScenarioExecutionContext ctx, PlantSimulation sim)
+        {
+            float m = sim.Moisture, l = sim.LightExposure, n = sim.Nutrients, h = sim.Health, g = sim.Growth;
+            float maxG = sim.Config != null ? sim.Config.maxGrowth : 1.25f;
+
+            if (m < ctx.MinMoisture) ctx.MinMoisture = m;
+            if (m > ctx.MaxMoisture) ctx.MaxMoisture = m;
+            if (h < ctx.MinHealth) ctx.MinHealth = h;
+            if (h > ctx.MaxHealth) ctx.MaxHealth = h;
+            if (n < ctx.MinNutrients) ctx.MinNutrients = n;
+
+            bool finite = !float.IsNaN(m) && !float.IsInfinity(m) && !float.IsNaN(l) && !float.IsInfinity(l)
+                          && !float.IsNaN(n) && !float.IsInfinity(n) && !float.IsNaN(h) && !float.IsInfinity(h)
+                          && !float.IsNaN(g) && !float.IsInfinity(g);
+
+            bool inBounds = m >= -1e-4f && m <= 1.0001f && l >= -1e-4f && l <= 1.0001f
+                            && n >= -1e-4f && n <= 1.0001f && h >= -1e-4f && h <= 1.0001f
+                            && g >= -1e-4f && g <= maxG + 1e-4f;
+
+            if (!finite || !inBounds) ctx.AllValuesFiniteAndInBounds = false;
+        }
+
+        private static void EvaluateAndEnforceEquivalencePair(
+            BenchmarkSummaryReport report,
+            string pairName,
+            Dictionary<string, BenchmarkScenarioResult> byId,
+            Dictionary<string, BenchmarkScenarioDefinition> defById,
+            Dictionary<string, ConfigProvenanceInfo> provById,
+            string proposedId,
+            string baselineId)
+        {
+            BenchmarkScenarioResult prop = null;
+            BenchmarkScenarioResult bas = null;
+            BenchmarkScenarioDefinition propDef = null;
+            BenchmarkScenarioDefinition baseDef = null;
+            bool hasProp = byId.TryGetValue(proposedId, out prop) && defById.TryGetValue(proposedId, out propDef);
+            bool hasBase = byId.TryGetValue(baselineId, out bas) && defById.TryGetValue(baselineId, out baseDef);
+
+            List<string> reasons = new List<string>();
+            bool bothPresent = hasProp && hasBase;
+            if (!hasProp) reasons.Add($"Missing proposed scenario '{proposedId}'.");
+            if (!hasBase) reasons.Add($"Missing baseline scenario '{baselineId}'.");
+
+            bool speciesMatch = false;
+            bool configFpMatch = false;
+            bool initMatch = false;
+            bool actionsMatch = false;
+            bool hashesMatch = false;
+
+            string propSpecies = hasProp ? prop.speciesId : string.Empty;
+            string baseSpecies = hasBase ? bas.speciesId : string.Empty;
+            string propFp = hasProp && provById.TryGetValue(proposedId, out ConfigProvenanceInfo pProv) ? pProv.parameterFingerprintSha256 : string.Empty;
+            string baseFp = hasBase && provById.TryGetValue(baselineId, out ConfigProvenanceInfo bProv) ? bProv.parameterFingerprintSha256 : string.Empty;
+
+            if (bothPresent)
+            {
+                speciesMatch = string.Equals(propSpecies, baseSpecies, StringComparison.Ordinal);
+                if (!speciesMatch) reasons.Add($"Species mismatch ('{propSpecies}' vs '{baseSpecies}').");
+
+                configFpMatch = string.Equals(propFp, baseFp, StringComparison.Ordinal) && !string.IsNullOrEmpty(propFp);
+                if (!configFpMatch) reasons.Add("PlantConfig parameter fingerprints differ between paired scenarios.");
+
+                BenchmarkCareSchedule ps = propDef.Schedule;
+                BenchmarkCareSchedule bs = baseDef.Schedule;
+
+                initMatch = string.Equals(ps.InitialConditionsSignature, bs.InitialConditionsSignature, StringComparison.Ordinal)
+                            && Mathf.Abs(ps.DurationSimSeconds - bs.DurationSimSeconds) < 1e-3f
+                            && Mathf.Abs(ps.StepSizeSeconds - bs.StepSizeSeconds) < 1e-4f
+                            && Mathf.Abs(ps.ConstantAmbientLight - bs.ConstantAmbientLight) < 1e-4f;
+                if (!initMatch) reasons.Add($"Initial conditions, duration, dt, or ambient light differ ({ps.InitialConditionsSignature}, L={ps.ConstantAmbientLight:F2} vs {bs.InitialConditionsSignature}, L={bs.ConstantAmbientLight:F2}).");
+
+                actionsMatch = string.Equals(ps.ActionSequenceSignature, bs.ActionSequenceSignature, StringComparison.Ordinal)
+                               && prop.scheduledCareActions == bas.scheduledCareActions;
+                if (!actionsMatch) reasons.Add($"Requested intervention sequences differ ({ps.Actions.Count} vs {bs.Actions.Count} actions).");
+
+                hashesMatch = string.Equals(prop.scheduleHash, bas.scheduleHash, StringComparison.Ordinal)
+                              && prop.scheduledCareActions == bas.scheduledCareActions;
+                if (!hashesMatch) reasons.Add("Canonical schedule SHA-256 hashes do not match.");
+            }
+
+            bool valid = bothPresent && speciesMatch && configFpMatch && initMatch && actionsMatch && hashesMatch;
+            string reasonJoined = reasons.Count > 0 ? string.Join(" ", reasons) : string.Empty;
+            string validityStatus = valid ? "VALID" : $"INVALID: {reasonJoined}";
+
+            report.scheduleEquivalenceChecks.Add(new ScheduleEquivalenceRecord
+            {
+                pairName = pairName,
+                proposedScenarioId = proposedId,
+                baselineScenarioId = baselineId,
+                proposedSpeciesId = propSpecies,
+                baselineSpeciesId = baseSpecies,
+                proposedConfigFingerprint = propFp,
+                baselineConfigFingerprint = baseFp,
+                proposedScheduleHash = hasProp ? prop.scheduleHash : string.Empty,
+                baselineScheduleHash = hasBase ? bas.scheduleHash : string.Empty,
+                proposedScheduledActions = hasProp ? prop.scheduledCareActions : 0,
+                baselineScheduledActions = hasBase ? bas.scheduledCareActions : 0,
+                bothScenariosPresent = bothPresent,
+                speciesMatch = speciesMatch,
+                configFingerprintsMatch = configFpMatch,
+                initialConditionsMatch = initMatch,
+                actionSequencesMatch = actionsMatch,
+                hashesMatch = hashesMatch,
+                comparisonValid = valid,
+                comparisonValidityStatus = validityStatus,
+                mismatchReasons = reasonJoined
+            });
+
+            if (!valid)
+            {
+                report.allControlledComparisonsValid = false;
+                report.controlledComparisonStatus = "FAIL";
+            }
+
+            void ApplyToScenario(BenchmarkScenarioResult target)
+            {
+                if (target == null) return;
+                target.pairedComparisonChecked = true;
+                target.pairedComparisonValid = valid;
+                target.pairedComparisonStatus = validityStatus;
+                if (!valid)
+                {
+                    string tag = $"Controlled comparison '{pairName}' invalid: {reasonJoined}";
+                    target.failureReasons = string.IsNullOrEmpty(target.failureReasons) ? tag : target.failureReasons + " | " + tag;
+                    // Preserve target.executionSucceeded & target.hypothesisValidated for individual audit,
+                    // while strictly preventing paired comparison failure from reporting PASS.
+                    if (target.verificationStatus == "PASS")
+                    {
+                        target.verificationStatus = "FAIL";
+                        target.stateVerificationPassed = false;
+                    }
+                }
+            }
+
+            ApplyToScenario(prop);
+            ApplyToScenario(bas);
+        }
+
+        private List<SpeciesConfigBinding> ResolveActiveSpecies(
+            BenchmarkRunOptions options,
+            out List<SpeciesEvaluationStatus> matrix)
+        {
+            matrix = new List<SpeciesEvaluationStatus>();
+            List<SpeciesConfigBinding> active = new List<SpeciesConfigBinding>();
+
+            // LegacyRegression6 without an explicit SpeciesConfigsOverride MUST always run
+            // strictly the original 6 legacy scenarios on a single default PlantConfig, even
+            // after multi-species assets (Herb/Succulent/Orchid) are added to the project.
+            bool hasExplicitOverride = options.SpeciesConfigsOverride != null && options.SpeciesConfigsOverride.Count > 0;
+            if (options.SuiteMode == BenchmarkSuiteMode.LegacyRegression6 && !hasExplicitOverride)
+            {
+                PlantConfig legacyCfg = simulation != null && simulation.Config != null ? simulation.Config : null;
+#if UNITY_EDITOR
+                if (legacyCfg == null) legacyCfg = UnityEditor.AssetDatabase.LoadAssetAtPath<PlantConfig>("Assets/Config/DefaultPlantConfig.asset");
+#endif
+                if (legacyCfg == null) legacyCfg = PlantConfig.CreateRuntimeDefault();
+
+                ConfigProvenanceInfo legacyProv = PlantConfigProvenance.Inspect(legacyCfg, "DefaultPlantConfig");
+                active.Add(new SpeciesConfigBinding { speciesId = "DefaultPlantConfig", config = legacyCfg });
+                matrix.Add(new SpeciesEvaluationStatus
+                {
+                    speciesId = "DefaultPlantConfig",
+                    status = "EXECUTED",
+                    configAssetName = legacyProv.configAssetName,
+                    configSourceType = legacyProv.configSourceType,
+                    configAssetRelativePath = legacyProv.configAssetRelativePath,
+                    configParameterFingerprintSha256 = legacyProv.parameterFingerprintSha256,
+                    matchesPersistentDefaultAsset = legacyProv.matchesPersistentDefaultAsset,
+                    reason = $"Legacy 6-scenario regression suite locked to single default PlantConfig ({legacyProv.configSourceType}: '{legacyProv.configAssetName}')."
+                });
+                return active;
+            }
+
+            List<SpeciesConfigBinding> configured = hasExplicitOverride
+                ? options.SpeciesConfigsOverride
+                : speciesConfigs;
+
+            Dictionary<string, PlantConfig> discoveredByKey = new Dictionary<string, PlantConfig>(StringComparer.OrdinalIgnoreCase);
+
+            if (configured != null)
+            {
+                for (int i = 0; i < configured.Count; i++)
+                {
+                    if (configured[i].config != null && !string.IsNullOrWhiteSpace(configured[i].speciesId))
+                        discoveredByKey[configured[i].speciesId] = configured[i].config;
+                }
+            }
+
+#if UNITY_EDITOR
+            string[] plannedNames = { "Herb", "Succulent", "Orchid" };
+            string[] assetPaths = { "Assets/Config/HerbConfig.asset", "Assets/Config/SucculentConfig.asset", "Assets/Config/OrchidConfig.asset" };
+            for (int i = 0; i < plannedNames.Length; i++)
+            {
+                if (!discoveredByKey.ContainsKey(plannedNames[i]))
+                {
+                    PlantConfig loaded = UnityEditor.AssetDatabase.LoadAssetAtPath<PlantConfig>(assetPaths[i]);
+                    if (loaded != null) discoveredByKey[plannedNames[i]] = loaded;
+                }
+            }
+#endif
+
+            string[] requiredSpecies = { "Herb", "Succulent", "Orchid" };
+            for (int i = 0; i < requiredSpecies.Length; i++)
+            {
+                string sp = requiredSpecies[i];
+                if (discoveredByKey.TryGetValue(sp, out PlantConfig spCfg))
+                {
+                    ConfigProvenanceInfo spProv = PlantConfigProvenance.Inspect(spCfg, sp);
+                    active.Add(new SpeciesConfigBinding { speciesId = sp, config = spCfg });
+                    matrix.Add(new SpeciesEvaluationStatus
+                    {
+                        speciesId = sp,
+                        status = "EXECUTED",
+                        configAssetName = spProv.configAssetName,
+                        configSourceType = spProv.configSourceType,
+                        configAssetRelativePath = spProv.configAssetRelativePath,
+                        configParameterFingerprintSha256 = spProv.parameterFingerprintSha256,
+                        matchesPersistentDefaultAsset = spProv.matchesPersistentDefaultAsset,
+                        reason = $"Genuine PlantConfig loaded ({spProv.configSourceType}: {spProv.configAssetRelativePath})."
+                    });
+                }
+                else
+                {
+                    matrix.Add(new SpeciesEvaluationStatus
+                    {
+                        speciesId = sp,
+                        status = "BLOCKED",
+                        configAssetName = string.Empty,
+                        configSourceType = "unavailable",
+                        configAssetRelativePath = string.Empty,
+                        configParameterFingerprintSha256 = string.Empty,
+                        matchesPersistentDefaultAsset = false,
+                        reason = $"Genuine Assets/Config/{sp}Config.asset not yet provided by Member 1."
+                    });
+                }
+            }
+
+            if (active.Count == 0)
+            {
+                PlantConfig fallback = simulation != null && simulation.Config != null ? simulation.Config : null;
+#if UNITY_EDITOR
+                if (fallback == null) fallback = UnityEditor.AssetDatabase.LoadAssetAtPath<PlantConfig>("Assets/Config/DefaultPlantConfig.asset");
+#endif
+                if (fallback == null) fallback = PlantConfig.CreateRuntimeDefault();
+
+                ConfigProvenanceInfo fbProv = PlantConfigProvenance.Inspect(fallback, "DefaultPlantConfig");
+                active.Add(new SpeciesConfigBinding { speciesId = "DefaultPlantConfig", config = fallback });
+                matrix.Add(new SpeciesEvaluationStatus
+                {
+                    speciesId = "DefaultPlantConfig",
+                    status = "EXECUTED",
+                    configAssetName = fbProv.configAssetName,
+                    configSourceType = fbProv.configSourceType,
+                    configAssetRelativePath = fbProv.configAssetRelativePath,
+                    configParameterFingerprintSha256 = fbProv.parameterFingerprintSha256,
+                    matchesPersistentDefaultAsset = fbProv.matchesPersistentDefaultAsset,
+                    reason = $"Executed using active {fbProv.configSourceType} '{fbProv.configAssetName}' (parameter fingerprint matches Assets/Config/DefaultPlantConfig.asset: {fbProv.matchesPersistentDefaultAsset}) while 3 species assets await Member 1."
+                });
+            }
+
+            return active;
+        }
+
         public static string ResolveResultsDirectory()
         {
             try
@@ -491,16 +1718,9 @@ namespace VirtualPlantCaretaker.Evaluation
                 DirectoryInfo assetsDir = new DirectoryInfo(Application.dataPath);
                 DirectoryInfo unityProjectDir = assetsDir.Parent;
                 DirectoryInfo submissionRoot = unityProjectDir != null ? unityProjectDir.Parent : null;
-                if (submissionRoot != null && submissionRoot.Exists)
-                {
-                    return Path.Combine(submissionRoot.FullName, "Results");
-                }
+                if (submissionRoot != null && submissionRoot.Exists) return Path.Combine(submissionRoot.FullName, "Results");
             }
-            catch (Exception)
-            {
-                // Fall back safely in sandboxed standalone builds
-            }
-
+            catch (Exception) { }
             return Path.Combine(Application.persistentDataPath, "Results");
         }
 
