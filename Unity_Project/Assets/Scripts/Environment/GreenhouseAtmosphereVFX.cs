@@ -168,7 +168,14 @@ namespace VirtualPlantCaretaker.Environment
                         runtimeParticleMaterial.SetFloat("_Blend", 1f);   // Additive
                         runtimeParticleMaterial.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
                         runtimeParticleMaterial.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.One);
+                        runtimeParticleMaterial.SetInt("_SrcBlendAlpha", (int)UnityEngine.Rendering.BlendMode.One);
+                        runtimeParticleMaterial.SetInt("_DstBlendAlpha", (int)UnityEngine.Rendering.BlendMode.One);
                         runtimeParticleMaterial.SetInt("_ZWrite", 0);
+                        runtimeParticleMaterial.SetInt("_Cull", (int)UnityEngine.Rendering.CullMode.Off);
+                        runtimeParticleMaterial.SetOverrideTag("RenderType", "Transparent");
+                        runtimeParticleMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                        runtimeParticleMaterial.DisableKeyword("_ALPHATEST_ON");
+                        runtimeParticleMaterial.DisableKeyword("_ALPHAPREMULTIPLY_ON");
                         runtimeParticleMaterial.renderQueue = 3000;
                     }
                 }

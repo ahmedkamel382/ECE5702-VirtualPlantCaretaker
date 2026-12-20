@@ -873,7 +873,7 @@ namespace VirtualPlantCaretaker.UI
 
                 // Growth explicitly displays true unclamped G(t) / G_max (never falsely clamping 1.25 to 100%)
                 UpdateMeter(meterG, simulation.Growth, gMax, $"{simulation.Growth:F2}/{gMax:F2}", 0f, 1f,
-                    simulation.CurrentState.ToString().Substring(0, Math.Min(4, simulation.CurrentState.ToString().Length)).ToUpperInvariant(),
+                    FormatStageBadge(simulation.CurrentState),
                     GetStateColor(simulation.CurrentState));
 
                 // Recent FSM transitions (up to 3 concise lines)
@@ -914,7 +914,8 @@ namespace VirtualPlantCaretaker.UI
                 perfSecondaryText.text = $"Frame: {fallbackMs:F2} ms  |  P95: N/A";
                 int v = proceduralMesh != null ? proceduralMesh.VertexCount : 0;
                 int t = proceduralMesh != null ? proceduralMesh.TriangleCount : 0;
-                perfGpuGeomText.text = $"GPU: N/A  |  LOD: N/A (Pre-M2)\nMesh: {v} v / {t} t";
+                string lodStr = proceduralMesh != null ? $"LOD{proceduralMesh.CurrentLodLevel}" : "--";
+                perfGpuGeomText.text = $"GPU: N/A  |  LOD: {lodStr}\nMesh: {v} v / {t} t";
             }
 
             // 4. Controls active state styling
@@ -1339,10 +1340,15 @@ namespace VirtualPlantCaretaker.UI
                         splitViewportController.SetSynchronizedPaused(false);
                         splitViewportController.SetSynchronizedTimeScale(s);
                     }
-                    else if (simulation != null)
+                    else
                     {
-                        simulation.SetPaused(false);
-                        simulation.SetTimeScale(s);
+                        foreach (PlantSimulation ps in FindObjectsByType<PlantSimulation>())
+                        {
+                            if ((ps.gameObject.hideFlags & HideFlags.HideAndDontSave) != 0)
+                                continue;
+                            ps.SetPaused(false);
+                            ps.SetTimeScale(s);
+                        }
                     }
                     SetLocalStatus($"Simulation speed set to {s:0}x.");
                     RefreshUiNow();
@@ -1352,9 +1358,18 @@ namespace VirtualPlantCaretaker.UI
             {
                 bool nextPaused = simulation != null && !simulation.IsPaused;
                 if (splitViewportController != null && splitViewportController.IsSplitActive)
+                {
                     splitViewportController.SetSynchronizedPaused(nextPaused);
+                }
                 else
-                    simulation?.SetPaused(nextPaused);
+                {
+                    foreach (PlantSimulation ps in FindObjectsByType<PlantSimulation>())
+                    {
+                        if ((ps.gameObject.hideFlags & HideFlags.HideAndDontSave) != 0)
+                            continue;
+                        ps.SetPaused(nextPaused);
+                    }
+                }
                 SetLocalStatus(nextPaused ? "Simulation paused." : "Simulation resumed.");
                 RefreshUiNow();
             }, flex: true);
@@ -1898,6 +1913,20 @@ namespace VirtualPlantCaretaker.UI
             Vector2 p0 = RectTransformUtility.WorldToScreenPoint(cam, corners[0]);
             Vector2 p2 = RectTransformUtility.WorldToScreenPoint(cam, corners[2]);
             map[key] = Rect.MinMaxRect(p0.x, p0.y, p2.x, p2.y);
+        }
+
+        private static string FormatStageBadge(PlantState state)
+        {
+            switch (state)
+            {
+                case PlantState.Seedling: return "SEEDLING";
+                case PlantState.Vegetative: return "VEG";
+                case PlantState.Budding: return "BUDDING";
+                case PlantState.Blooming: return "BLOOM";
+                case PlantState.Wilting: return "WILT";
+                case PlantState.Dormant: return "DORMANT";
+                default: return state.ToString().ToUpperInvariant();
+            }
         }
 
         private static Color GetStateColor(PlantState state)
