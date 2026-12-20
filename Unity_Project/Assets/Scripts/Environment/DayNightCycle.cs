@@ -85,6 +85,7 @@ namespace VirtualPlantCaretaker.Environment
         private float windPhase;
 
         private readonly List<PlantSimulation> runtimeSimulations = new List<PlantSimulation>(8);
+        private GardenInteractionController interactionController;
         private MaterialPropertyBlock bulbMpb;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -141,10 +142,11 @@ namespace VirtualPlantCaretaker.Environment
 
             UpdateWindField(Time.unscaledDeltaTime);
 
-            bool paused = simulation != null && simulation.IsPaused;
+            PlantSimulation activeSim = ResolveActiveClockSimulation();
+            bool paused = activeSim != null && activeSim.IsPaused;
             if (!paused)
             {
-                float scale = simulation != null ? simulation.TimeScale : 1f;
+                float scale = activeSim != null ? activeSim.TimeScale : 1f;
                 float hoursPerSimSecond = 24f / Mathf.Max(12f, dayDurationSimSeconds);
                 timeOfDayHours += Time.deltaTime * scale * hoursPerSimSecond;
 
@@ -532,9 +534,25 @@ namespace VirtualPlantCaretaker.Environment
             }
         }
 
+        private PlantSimulation ResolveActiveClockSimulation()
+        {
+            if (interactionController == null)
+            {
+                interactionController = FindAnyObjectByType<GardenInteractionController>();
+            }
+
+            if (interactionController != null && interactionController.SelectedPlant != null)
+            {
+                return interactionController.SelectedPlant;
+            }
+
+            return simulation;
+        }
+
         private void ResolveReferences()
         {
             if (simulation == null) simulation = FindAnyObjectByType<PlantSimulation>();
+            if (interactionController == null) interactionController = FindAnyObjectByType<GardenInteractionController>();
             if (sunLight == null) sunLight = GetComponent<Light>();
             if (targetCamera == null) targetCamera = Camera.main;
         }
