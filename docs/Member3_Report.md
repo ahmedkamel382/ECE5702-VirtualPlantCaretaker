@@ -237,7 +237,7 @@ Burst origins: water `hitPoint + (0, 0.38, 0)`, fertilizer `hitPoint + (0, 0.05,
 | `SimulateInteraction(CareTool tool, Vector2 screenPos, bool bypassCooldown, bool ignoreUiGuard)` | `InteractionEvent` | Full overload; pass `ignoreUiGuard: false` to exercise HUD guard (early return, not counted) |
 | `ResetTelemetry()` | `void` | Zero counters/telemetry state between benchmark scenarios |
 
-#### `CameraOrbitController` / `CameraOrbitController` constants
+#### `CameraOrbitController` / `CameraViewMode` public API
 
 - `CameraViewMode { Overview = 0, CloseUp = 1 }` enum; `Configure(...)`, `SetPointerOverUICheck`, `SetOrbitTarget`, `SetOverviewTargets`, `FocusOn`, `SetMode`, `ToggleViewMode`, `SnapImmediate`, properties listed in Section 3. M5 can place a `CameraOrbitController` explicitly on `GardenSystems` or rely on the controller's Play-mode auto-creation; `OrbitController` property exposes it for HUD/tests.
 
@@ -338,6 +338,8 @@ Covered `T1–T15`, `N1–N7`, `U1–U2` scenarios (multi-plant registry, raycas
 ---
 
 ## 6. Limitations & Future Improvements
+
+> **Scope note:** This subsystem makes no clinical, medical, or therapeutic claims; it is an interactive virtual-plant simulation for the course project.
 
 1. **Desktop mouse/keyboard only:** The module uses the New Input System for desktop mouse/keyboard; VR hand-tracking controllers, touch gestures, and gamepad/rebindable input maps are not implemented (out of scope for the current desktop build).
 2. **Simplified collider picking:** Plant selection relies on the existing `CapsuleCollider` around the plant canopy and name/nearest-distance heuristics for pot/soil meshes. Dense multi-plant layouts where pots are closer than 3 m to multiple plants could mis-assign a pot click; future work should add explicit per-plant pot/soil colliders or a `CareTarget` component carrying the owning `PlantSimulation`.
