@@ -80,6 +80,12 @@ ehthumbs.db
 Thumbs.db
 Desktop.ini
 
+# Standalone builds & Python bytecode caches
+Builds/
+*.exe
+__pycache__/
+*.pyc
+
 # Keep submission Results/ outputs tracked, ignore temporary scratch files & logs
 *.log
 *.bak

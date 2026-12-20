@@ -65,17 +65,17 @@ Each virtual plant tracks a continuous state vector $\mathbf{x}(t) = [M(t), L(t)
 | **Member 4** | **Hazem Taha** (`ID: 221006723`) | [`@hazemt05`](https://github.com/hazemt05) | `feat/m4-environment` | `Unity_Project/Assets/Scripts/Environment/`, `Unity_Project/Assets/Prefabs/Environment/` |
 | **Member 5** | **Bassel Adel** (`ID: 221004095`) | [`@Basselad`](https://github.com/Basselad) | `feat/m5-eval-ui` | `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, `Results/generate_plots.py` |
 
-### Live Progress & Branch Status *(Updated Dec 19, 2026 — M1–M4 Merged & Verified on `main`!)*
+### Live Progress & Branch Status *(Updated Dec 21, 2026 — All 5 Subsystems Merged & `v1.0` Release Ready!)*
 
-> **Integration Milestone Achieved:** **M1 (`PR #2`), M2 (`PR #5`), M3 (`PR #3`), and M4 (`feat/m4-environment`, `--no-ff`)** are now **merged and verified on `main`** with full per-student Git authorship preserved, `Assets/Prefabs.meta` resolved cleanly, `0` C# errors, `0` C# warnings, `0` shader errors, `M1 8/8 RunBatch PASS`, `M2 54/54 + 6/6 Benchmark PASS`, `M3 6/6 prefabs PASS`, and `M4 4/4 prefabs PASS`. **Draft PR #4 (`feat/m5-eval-ui`)** is audited and ready for Bassel to merge `origin/main`, apply `patch_B_phase10_4_to_final_m5.patch`, re-run CI, and mark Ready for Review for final merge.
+> **Full 5-Member Integration & Release Milestone Achieved:** **M1 (`PR #2`), M2 (`PR #5`), M3 (`PR #3`), M4 (`--no-ff` + `PR #6`), and M5 (`PR #4`)** are all **merged and verified on `main`** with full per-student Git authorship preserved, `0` C# errors, `0` C# warnings, `0` shader errors, `M1 8/8 RunBatch PASS`, `M2 54/54 PASS`, `M3 6/6 prefabs PASS`, `M4 4/4 prefabs PASS`, `M5 Legacy 6/6 + Scientific 30/30 + 18/18 Standalone DX11 Scaling PASS`, `12/12` reproducible IEEE figures, Main Menu / How to Play / Settings / Credits (`MainMenuOverlay.cs`), opt-in `F9` Live Demo Captions (`DemoCaptionOverlay.cs`), expanded CI (Checks A–H), and Windows x64 + GitHub Release CD (`Tools/build_release.ps1` + `.github/workflows/release-cd.yml`).
 
-| Role | Member (`GitHub` / ID) | Branch / PR | Current Status | Highlights / Next Action |
+| Role | Member (`GitHub` / ID) | Branch / PR | Current Status | Highlights / Verified Results |
 | :---: | :--- | :--- | :--- | :--- |
 | **Member 1** | **Roaa Ahmed Omran** (`@roaaahmed6677-bot` \| `221005006`) | `feat/m1-simulation` (PR #2) | **Merged & Verified on `main`** ✅ | Coupled ODEs + RK4/Euler, 3 species configs, unique-entry `PlantSaveSystem`, `8/8` `RunBatch` PASS (`SSE=0.00000`), `docs/Member1_Report.md`. |
 | **Member 2** | **Ahmed Khalid** (`@ahmedkamel382` \| `231005397`) | `feat/m2-geometry` (PR #5) | **Merged & Verified on `main`** ✅ | 3 procedural species silhouettes, URP 17.7 Forward+ shader (`_CLUSTER_LIGHT_LOOP`, 4× `Cull Back`), LOD0–LOD2, `54/54` geometry PASS, `docs/Member2_Report.md`. |
-| **Member 3** | **Omar Abdel Nasser** (`@amorycr` \| `221006892`) | `feat/m3-interaction` (PR #3) | **Merged & Verified on `main`** ✅ | New Input System raycasting, `CameraOrbitController`, `CareFeedbackVFX`, `6/6` prefabs PASS, MPB-safe soil tint, `docs/Member3_Report.md`. |
-| **Member 4** | **Hazem Taha** (`@hazemt05` \| `221006723`) | `feat/m4-environment` (`--no-ff`) | **Merged & Verified on `main`** ✅ | 24h weather/lighting + Grow Lamp, `SoilWetnessController`, 3D spatial PCM audio, dust VFX, `4/4` URP prefabs, `docs/Member4_Report.md`. |
-| **Member 5** | **Bassel Adel** (`@Basselad` \| `221004095`) | `feat/m5-eval-ui` (Draft PR #4) | **Draft Audited & Phase 13.1 Verified — Awaiting `patch_B` Push** | Sync `origin/main`, apply `patch_B_phase10_4_to_final_m5.patch`, run `Tools\run_unity_ci.ps1`, push & mark PR #4 Ready for Review for final merge! |
+| **Member 3** | **Omar Abdel Nasser** (`@amorycr` \| `221006892`) | `feat/m3-interaction` (PR #3) | **Merged & Verified on `main`** ✅ | New Input System raycasting, `CameraOrbitController`, `CareFeedbackVFX`, `6/6` prefabs PASS, `14/14` raycast accuracy, MPB-safe soil tint, `docs/Member3_Report.md`. |
+| **Member 4** | **Hazem Taha** (`@hazemt05` \| `221006723`) | `feat/m4-environment` (`--no-ff` & PR #6) | **Merged & Verified on `main`** ✅ | 24h weather/lighting + Forward+ Grow Lamp, `SoilWetnessController`, soft bokeh dust motes, 3D spatial PCM audio, `4/4` URP prefabs, `docs/Member4_Report.md`. |
+| **Member 5** | **Bassel Adel** (`@Basselad` \| `221004095`) | `feat/m5-eval-ui` (PR #4) | **Merged & Verified on `main`** ✅ | `BaselinePlantModel`, Split View, responsive HUD + Main Menu/Captions, Legacy `6/6`, Scientific `30/30`, DX11 `18/18` scaling (`147,488` frames), `12/12` IEEE figures, `docs/Member5_Report.md`. |
 
 ---
 

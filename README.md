@@ -1,122 +1,89 @@
-# ECE5702 — Virtual Plant Caretaker (Topic 02)
+<div align="center">
 
-> **New Teammate? Start Here → [docs/TEAMMATE_AGENT_SETUP.md](./docs/TEAMMATE_AGENT_SETUP.md)** (Universal copy-paste AI agent setup prompt for Claude Code, Codex CLI, Antigravity, Cursor, Windsurf, and Copilot Agent).  
-> **Project Plan & Milestones → [docs/PROJECT_EXECUTION_PLAN.md](./docs/PROJECT_EXECUTION_PLAN.md)**
+# 🌱 Virtual Plant Caretaker (`v1.0`)
 
-An interactive 3D Functional–Structural Plant Model (FSPM) and virtual plant caretaker built in **Unity 6.7 LTS (`6000.7.0f1`)** with the Universal Render Pipeline (URP `17.7.0`) and C# for **AASTMT ECE5702 — Multimedia & Virtual Reality**. All simulation, procedural geometry, rendering, interaction, and evaluation work is scoped strictly to interactive graphics and engineering verification (no clinical or therapeutic claims). All five Unity subsystems are integrated on `main`, with final course deliverables (`Paper.pdf`, `Demo.mp4`, and `Presentation.pptx`) currently in progress.
+**An interactive 3D Functional–Structural Plant Model (FSPM) & procedural botanical simulation game built in Unity 6.7 LTS (`6000.7.0f1`), URP `17.7.0` Forward+, and C# for AASTMT ECE5702 — Multimedia & Virtual Reality (Topic 02).**
 
-- **Public GitHub Repository:** https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker
-- **Clone URL (HTTPS):** `https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker.git`
-- **Default Branch:** `main`
-- **Required Unity Version:** `6000.7.0f1` (Unity 6.7 LTS, changeset `ea2b73bb28cf`)
+Nurture three 100% procedurally synthesized botanical species from Seedling to full Blooming maturity, manage day/night lighting, weather, and PBR soil wetness, and compare our regulated coupled ODE/RK4 model live side-by-side against an unregulated baseline.
 
----
+[![CI Guardrails](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/actions/workflows/ci-guardrails.yml/badge.svg)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/actions/workflows/ci-guardrails.yml)
+[![Release CD](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/actions/workflows/release-cd.yml/badge.svg)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/actions/workflows/release-cd.yml)
+[![Latest Release](https://img.shields.io/github/v/release/ahmedkamel382/ECE5702-VirtualPlantCaretaker?label=release&color=37B982)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/releases/latest)
+[![Unity 6.7 LTS](https://img.shields.io/badge/Unity-6000.7.0f1%20LTS-000000?logo=unity)](https://unity.com/)
+[![URP Forward+](https://img.shields.io/badge/URP-17.7.0%20Forward%2B-1D473B)](https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.7/manual/index.html)
+[![Platform Windows x64](https://img.shields.io/badge/Platform-Windows%20x64-0078D6?logo=windows)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/releases/latest)
 
-## Team & Collaborators (5-Student Pure-Unity Team)
-
-| Role | Full Name | Student ID | GitHub Handle | Access | Integration Status *(Unity `6000.7.0f1` Verified)* | Feature Branch |
-| :---: | :--- | :---: | :--- | :--- | :--- | :--- |
-| **Member 1** | **Roaa Ahmed Omran** | `221005006` | [`@roaaahmed6677-bot`](https://github.com/roaaahmed6677-bot) | Push (`write`) | **Merged & Verified on `main`** ✅ (PR #2) | `feat/m1-simulation` |
-| **Member 2** | **Ahmed Khalid** | `231005397` | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | Admin / Owner | **Merged & Verified on `main`** ✅ (PR #5) | `feat/m2-geometry` |
-| **Member 3** | **Omar Abdel Nasser** | `221006892` | [`@amorycr`](https://github.com/AmoryCR) | Push (`write`) | **Merged & Verified on `main`** ✅ (PR #3) | `feat/m3-interaction` |
-| **Member 4** | **Hazem Taha** | `221006723` | [`@hazemt05`](https://github.com/hazemt05) | Push (`write`) | **Merged & Verified on `main`** ✅ (`--no-ff`) | `feat/m4-environment` |
-| **Member 5** | **Bassel Adel** | `221004095` | [`@Basselad`](https://github.com/Basselad) | Push (`write`) | **Merged & Verified on `main`** ✅ (PR #4) | `feat/m5-eval-ui` |
+</div>
 
 ---
 
-## 2-Tier CI & Verified Integration Summary (`main` @ `4a31b52`)
+## 📸 Visual Showcase
 
-- **Tier-1 GitHub Actions `CI Guardrails`** (`.github/workflows/ci-guardrails.yml` via `Tools/ci_guardrails.py`): **PASS** (`0` errors, `0` warnings across all 7 static checks on every PR and push to `main`).
-- **Tier-2 Local Unity `6000.7.0f1` CI** (`powershell -ExecutionPolicy Bypass -File Tools\run_unity_ci.ps1`): **PASS** (`0` C# errors, `0` warnings, `0` shader errors):
-  - **Member 1 (Simulation):** `PlantSimulationSelfTest.RunBatch` **8/8 PASS** (Euler & RK4 solvers, 3 species, hysteresis FSM, phototropism, JSON save/load).
-  - **Member 2 (Procedural Geometry & Shader):** `GeometryVerificationUtility` **54/54** geometry matrix PASS + custom 4-pass URP `17.7.0` Forward+ (`_CLUSTER_LIGHT_LOOP`, `Cull Back`) foliage shader PASS.
-  - **Member 3 (Interaction):** `InteractionPrefabBuilder.ValidatePrefabs` **6/6** prefabs/rig PASS + `14/14` raycast accuracy verified.
-  - **Member 4 (Environment):** **4/4** environment prefabs clean (`0` missing scripts, `0` bad shaders), Day/Night URP lighting, `SoilWetnessController`, and 3D spatial audio.
-  - **Member 5 (Evaluation, UI & Plots):** Legacy **6/6 PASS**, Scientific **30/30 PASS**, Euler vs. RK4 study (**12** rows), standalone Windows x64 IL2CPP DX11 **18/18** scaling PASS across **147,488** focused frames, and **12/12** reproducible paired PNG+PDF IEEE figures.
-
-See [docs/PROJECT_EXECUTION_PLAN.md](./docs/PROJECT_EXECUTION_PLAN.md) Section 2A for locked integration contracts.
+| Main Menu (Live Orbiting Greenhouse) | Three 100% Procedural Blooming Species |
+| :---: | :---: |
+| ![Main Menu](docs/screenshots/main_menu.png) | ![Blooming Greenhouse](docs/screenshots/blooming_greenhouse.png) |
+| **Midnight Overcast + URP Forward+ Grow Lamp** | **Lecture 6 Split-View: Proposed ODE vs. Baseline** |
+| ![Midnight Grow Lamp](docs/screenshots/night_growlamp.png) | ![Split-View Comparison](docs/screenshots/split_view_comparison.png) |
 
 ---
 
-## Organized Repository Structure
+## 🎮 Download & Play (`v1.0` — Windows x64)
 
-```text
-VirtualPlantCaretaker/
-├── .github/
-│   └── workflows/
-│       └── ci-guardrails.yml         # Tier-1 GitHub Actions CI Guardrails workflow
-├── .gitignore                        # Unity 6.7 LTS team-safe Git ignore rules
-├── README.md                         # Project overview, team roster, CI & quickstart
-├── Tools/
-│   ├── ci_guardrails.py              # Tier-1 static repo, API & compliance guardrails
-│   └── run_unity_ci.ps1              # Tier-2 local Unity 6000.7.0f1 batchmode CI runner
-├── Assets/
-│   └── CREDITS.md                    # Section 08 external-asset credits & provenance
-├── Paper/
-│   └── README.md                     # IEEE course paper sources, figures & draft workspace
-├── Results/
-│   ├── README.md                     # Evaluation datasets & reproduction guide
-│   ├── metrics.csv                   # Canonical 30-scenario (10 × 3 species) benchmark CSV
-│   ├── benchmark_summary.json        # Structured Proposed vs. Baseline JSON summary
-│   ├── timeseries_trajectories.csv   # Canonical state trajectories for plotting
-│   ├── member2_geometry_metrics.csv  # 54-config procedural geometry & LOD matrix
-│   ├── integrated/                   # Post-merge M1–M5 scaling, RK4, raycast & framing data
-│   ├── historical_pre_integration/   # Archived pre-integration Phase 10.1–10.2 baselines
-│   ├── plots/                        # 12 paired PNG+PDF IEEE figures + FIGURE_INDEX.md
-│   ├── generate_plots.py             # Data-driven 300-DPI IEEE figure generator
-│   ├── reproduce_all_figures.py      # One-command reproduction of all 12 IEEE figures
-│   └── requirements.txt              # Python dependencies for figure reproduction
-├── docs/
-│   ├── TEAMMATE_AGENT_SETUP.md       # Universal teammate AI-agent onboarding prompt
-│   ├── PROJECT_EXECUTION_PLAN.md     # 5-member technical plan & integration contracts
-│   ├── Member1_Report.md             # Completed Member 1 technical implementation report
-│   ├── Member2_Report.md             # Completed Member 2 technical implementation report
-│   ├── Member3_Report.md             # Completed Member 3 technical implementation report
-│   ├── Member4_Report.md             # Completed Member 4 technical implementation report
-│   └── Member5_Report.md             # Completed Member 5 technical implementation report
-└── Unity_Project/                    # Self-contained Unity 6.7 LTS (6000.7.0f1) URP project
-    ├── Assets/
-    │   ├── Config/                   # DefaultPlantConfig, HerbConfig, SucculentConfig, OrchidConfig
-    │   ├── Materials/                # Shared URP Lit materials for scene props
-    │   ├── Prefabs/
-    │   │   ├── Environment/          # Member 4: Bench, TerracottaPot, GrowLampRig, EnvironmentRig
-    │   │   └── Interaction/          # Member 3: Water/Fertilizer/Prune VFX, Ring & FeedbackRig
-    │   ├── Scenes/                   # MainGarden.unity (3-species integrated greenhouse scene)
-    │   ├── Shaders/
-    │   │   ├── FoliageWindURP.shader # Member 2: Custom 4-pass URP 17.7 Forward+ foliage shader
-    │   │   └── Materials/            # FoliageStemURP, FoliageLeafURP, FoliagePetalURP
-    │   ├── Scripts/
-    │   │   ├── Simulation/           # Member 1: PlantConfig, PlantSimulation, FSM, SaveSystem
-    │   │   ├── Geometry/             # Member 2: ProceduralPlantMesh, PlantVisualController, Profiles
-    │   │   ├── Interaction/          # Member 3: GardenInteractionController, CameraOrbit, CareFeedbackVFX
-    │   │   ├── Environment/          # Member 4: DayNightCycle, SoilWetness, AudioManager, AtmosphereVFX
-    │   │   ├── Evaluation/           # Member 5: Baseline, BenchmarkRunner, RuntimeProfiler, SplitView, Bridges
-    │   │   ├── UI/                   # Member 5: GardenHUD (responsive uGUI telemetry & controls)
-    │   │   └── Editor/               # Member 5: GardenSceneBuilder (deterministic scene auto-builder)
-    │   └── Settings/                 # URP 17.7 Forward+ renderer & pipeline assets
-    ├── Packages/                     # manifest.json & packages-lock.json
-    └── ProjectSettings/              # Force Text + Visible Meta Files + New Input System
-```
+No Unity Editor installation required to play!
+
+1. Open **[GitHub Releases → Latest (`v1.0`)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/releases/latest)** and download **`VirtualPlantCaretaker_v1.0_Win64.zip`**.
+2. Extract the `.zip` archive to any local folder (optional: verify integrity with `SHA256SUMS.txt`).
+3. Double-click **`VirtualPlantCaretaker.exe`** to launch directly into the Main Menu, read **How to Play**, and click **Start New Garden**!
+
+> **Minimum Specs:** Windows 10/11 (64-bit), DirectX 11 compatible GPU (tested at `>246 FPS` across 9 active procedural plants on integrated Intel Iris Xe Graphics), `1280×720` display or higher, audio output recommended for 3D spatial sound.
 
 ---
 
-## Quick Start & Reproducibility (Unity 6.7 LTS `6000.7.0f1`)
+## 🌿 Game Features & Meet the 3 Procedural Species
 
-### Run the Integrated 3-Species Greenhouse Scene
-1. Clone the repository and open `Unity_Project/` in **Unity `6000.7.0f1`** (do not open in any other Unity version).
-2. Open `Assets/Scenes/MainGarden.unity` (or regenerate it anytime via **Tools → Virtual Plant Caretaker → Build Complete Garden Scene**).
-3. Press **Play** to interact with all three botanical species (**Sunburst Herb**, **Desert Succulent**, **Shade Orchid**):
-   - **Care Tools & Camera:** Click a plant, pot, soil, or lamp, or press `1` (Water), `2` (Fertilize), `3` (Prune), `4` (Grow Lamp), and `Space` (Apply Active Tool). Right-drag or hold `Q`/`E` to orbit; scroll to zoom; toggle **Overview** / **Close-Up** framing from the HUD.
-   - **Simulation & Environment Controls:** Switch time scale (`1x`, `10x`, `60x`), cycle **Weather** (`Sunny`, `PartlyCloudy`, `Overcast`), switch numerical solver (**Euler** / **RK4**), **Save** / **Load** garden state, and toggle **Split View** (live **Proposed** vs. **Baseline** side-by-side comparison).
-   - **Automated Benchmarks:** Run Legacy 6 or Scientific 30 suites from the HUD or **Tools → Virtual Plant Caretaker**.
+- **Zero Downloaded Plant Models:** Every stem, lateral branch, arched leaf blade, fleshy volumetric succulent rosette, orchid labellum, and petal is synthesized dynamically in C# (`ProceduralPlantMesh.cs`) with parallel-transport quaternion tubes, golden-angle phyllotaxis ($137.508^\circ$), 3-level LOD, and a custom 4-pass URP 17.7 Forward+ HLSL wind/subsurface shader (`FoliageWindURP.shader`).
+- **Coupled ODE/RK4 Physiology & 6-State Hysteresis FSM:** Continuous 5-variable state vector $[M, L, N, H, G]^T$ with runtime **RK4 / Euler** switching, `1x / 10x / 60x` acceleration, `±0.03` health hysteresis, and atomic JSON **Save / Load**.
+- **Interactive Care, Environment & Spatial Audio:** 3D raycast care tools with procedural URP burst VFX, damped Overview/Close-Up orbit camera, 24-hour solar/lunar arc, `Sunny / PartlyCloudy / Overcast` weather, URP Forward+ Grow Lamp spotlight, PBR soil wetness darkening/gloss, soft bokeh dust motes, and equal-power day/night 3D spatial audio.
+- **Built-In Evaluation & Presentation Tools:** Live **Proposed vs. Baseline Split View** (`Camera.rect`), responsive collapsible HUD, isolated 30-scenario Scientific benchmarks, live FPS/P95 profiler, **Main Menu + How to Play + Settings + Credits**, and opt-in **`F9` Live Demo Captions**.
 
-### Run Local Unity `6000.7.0f1` CI Suite
-*(Close the Unity Editor first so batchmode does not collide with `UnityLockfile`.)*
-```powershell
-powershell -ExecutionPolicy Bypass -File Tools\run_unity_ci.ps1
-```
+| Species | Position | Visual Silhouette | Optimal Moisture ($M$) | Optimal Light ($L$) | Growth Style & Key Risk |
+| :--- | :---: | :--- | :---: | :---: | :--- |
+| **Sunburst Herb** | Left | Tall monopodial stem, phyllotactic branches, radiant radial flower crown | `0.45 – 0.75` | `0.55 – 0.90` | Fast balanced growth; wilts under drought (`M < 0.20`), recovers via watering & pruning |
+| **Desert Succulent** | Center | Compact fleshy 3D wedge rosette + tall yellow central bloom spire | `0.20 – 0.50` | `0.65 – 0.95` | Drought-tolerant; **high overwatering root-rot penalty** ($3.0\times$ decay when $M > 0.75$) |
+| **Shade Orchid** | Right | Basal strap leaves + arching inflorescence with bilateral lavender blossoms | `0.55 – 0.85` | `0.35 – 0.65` | Moisture-loving; **light scorch damage** if exposed to intense light ($L > 0.85$ for $> 6\,\text{s}$) |
 
-### Regenerate All 12 Paired PNG + PDF IEEE Figures
+---
+
+## 🕹️ How to Play & Controls
+
+| Input / Control | Action |
+| :--- | :--- |
+| **Left-Click Plant / Pot / Soil** | Select plant & apply active care tool (clicking the **Grow Lamp** stand toggles lamp power directly) |
+| **`1` / `2` / `3` / `4`** | Select **Water** (`+0.26 M`), **Fertilize** (`+0.28 N`), **Prune** (`+0.12 H`, Vegetative+ only — blocked on Seedlings), or toggle **Grow Lamp** (`+0.58 L`) |
+| **`Space`** | Apply active care tool to the currently selected plant |
+| **Right-Drag** or **`Q` / `E`** | Smoothly orbit camera yaw & pitch around the greenhouse |
+| **Mouse Scroll** | Smooth zoom in Overview & Close-Up modes |
+| **`Esc`** or HUD **`Menu`** | Open / close Main Menu (pauses all 3 plants cleanly; access Resume, New Garden, Load, How to Play, Settings, Credits) |
+| **`F9`** (`←` / `→` or `PgUp` / `PgDn`) | Toggle opt-in click-through **Live Demo Captions** and step through all 10 presentation cues |
+| **HUD Controls** | Whole-greenhouse `1x / 10x / 60x` & `Pause`, `Weather`, `Solver (RK4/Euler)`, `Cam (Overview/CloseUp)`, `Save / Load`, `Proposed / Baseline / Split View`, `Telemetry [-]/Controls [-]`, `Run Scientific 10`, `FPS Scaling` |
+
+---
+
+## 📊 Scientific Model, Benchmarks & 12 Reproducible IEEE Figures
+
+All quantitative results are generated directly from Unity `6000.7.0f1` and verified via Python (`Results/reproduce_all_figures.py`):
+
+| Subsystem / Benchmark | Verified Result | Canonical Artifact |
+| :--- | :--- | :--- |
+| **M1 — ODE/RK4 & FSM Self-Test** | **8/8 PASS** (`PlantSimulationSelfTest.RunBatch`), `SSE(Euler vs RK4) = 0.00000` at `h_max = 0.05 s`, duplicate-name JSON save/load PASS | [docs/Member1_Report.md](docs/Member1_Report.md) |
+| **M2 — Procedural Geometry & Shader** | **54/54 PASS** (3 species × 6 states × 3 LODs), `0.000000` max normal error, `0.96–2.10 ms` warm LOD0 rebuild, 4-pass URP Forward+ `Cull Back` shader | [Results/member2_geometry_metrics.csv](Results/member2_geometry_metrics.csv) |
+| **M3 — 3D Raycast Interaction & VFX** | **6/6** prefabs PASS, **14/14 (100.0%)** raycast & rejection accuracy (`mean = 0.0808 ms`), zero UI bleed-through | [Results/integrated/interaction_accuracy_latency.csv](Results/integrated/interaction_accuracy_latency.csv) |
+| **M4 — Environment, Lighting & Audio** | **4/4** prefabs clean (`0` missing scripts, `0` error shaders), 24h solar arc + Grow Lamp Forward+ lighting + PBR soil wetness + 3D spatial audio | [docs/Member4_Report.md](docs/Member4_Report.md) |
+| **M5 — Scientific 30 & Euler vs. RK4** | Legacy **6/6 PASS**, Scientific **30/30 PASS** (`6/6` SHA-256 paired hashes), RK4 reduces SSE by **807×–99,003×** across `12` solver runs | [Results/benchmark_summary.json](Results/benchmark_summary.json) |
+| **Standalone Windows x64 DX11 Scaling** | **18/18 PASS** across **147,488** focused frames (`1 / 3 / 9` plants × `LOD_Auto / LOD0_Forced`): **253.76 FPS** (9p Auto-LOD, `P95 = 5.24 ms`, >4× above 60 FPS target) | [Results/integrated/fps_scaling.csv](Results/integrated/fps_scaling.csv) |
+| **IEEE Publication Figures** | **12/12 paired 300-DPI PNG + Vector PDF** figures (`fig01`–`fig12`) cleanly reproducible via one command | [Results/plots/FIGURE_INDEX.md](Results/plots/FIGURE_INDEX.md) |
+
+### Reproduce All 12 IEEE Figures Locally
 ```bash
 pip install -r Results/requirements.txt
 python Results/reproduce_all_figures.py
@@ -124,14 +91,81 @@ python Results/reproduce_all_figures.py
 
 ---
 
-## Team Module Ownership & Feature Branches
+## 🛠️ Build From Source, CI/CD & Repository Structure
 
-> **Pure-Unity 5-Member Workflow:** All 5 members code directly in **Unity 6.7 LTS + C#** on isolated folders and personal branches (see [docs/PROJECT_EXECUTION_PLAN.md](./docs/PROJECT_EXECUTION_PLAN.md)). Every member maintains `docs/MemberX_Report.md`, and final course deliverables (`Paper.pdf`, `Demo.mp4`, `Presentation.pptx`) are assembled collectively from the verified repository outputs.
+### Open in Unity `6000.7.0f1` (Unity 6.7 LTS)
+1. Clone: `git clone https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker.git`
+2. Open `Unity_Project/` strictly in **Unity `6000.7.0f1`** (`ea2b73bb28cf`, URP `17.7.0`).
+3. Open `Assets/Scenes/MainGarden.unity` and press **Play** (or regenerate the scene anytime via **Tools → Virtual Plant Caretaker → Build Complete Garden Scene**).
 
-| Member | Name (`GitHub`) | Branch | Owned Paths | Core Responsibilities |
-| --- | --- | --- | --- | --- |
-| **Member 1** | Roaa Ahmed Omran (`@roaaahmed6677-bot`) | `feat/m1-simulation` | `Unity_Project/Assets/Scripts/Simulation/`, `Unity_Project/Assets/Config/` | Coupled ODE/RK4 physiology solver, 3 species `ScriptableObject` configs, hysteresis FSM, save/load |
-| **Member 2** | Ahmed Khalid (`@ahmedkamel382`) | `feat/m2-geometry` | `Unity_Project/Assets/Scripts/Geometry/`, `Unity_Project/Assets/Shaders/` | 100% procedural 3D plant mesh, phyllotaxis, turgor droop, chlorophyll tint, URP Forward+ wind shader & LOD |
-| **Member 3** | Omar Abdel Nasser (`@amorycr`) | `feat/m3-interaction` | `Unity_Project/Assets/Scripts/Interaction/`, `Unity_Project/Assets/Prefabs/Interaction/` | New Input System 3D raycast care tools, particle feedback VFX, damped orbit/focus camera, interaction telemetry |
-| **Member 4** | Hazem Taha (`@hazemt05`) | `feat/m4-environment` | `Unity_Project/Assets/Scripts/Environment/`, `Unity_Project/Assets/Prefabs/Environment/` | Day/Night URP lighting, Grow Lamp, soil wetness shader, 3D spatial/synthesized audio, procedural greenhouse prefabs |
-| **Member 5** | Bassel Adel (`@Basselad`) | `feat/m5-eval-ui` | `Unity_Project/Assets/Scripts/Evaluation/`, `Unity_Project/Assets/Scripts/UI/`, `Unity_Project/Assets/Scripts/Editor/`, `Results/` | `BaselinePlantModel`, split-viewport comparison, `BenchmarkRunner`, `RuntimeProfiler`, `GardenHUD`, `GardenSceneBuilder`, 12 IEEE plots |
+### Run Local CI & Build Windows x64 Release (CD)
+*(Close Unity Editor first so batchmode does not collide with `Temp/UnityLockfile`.)*
+```powershell
+# Tier-1 Static Guardrails (Checks A–H: artifacts, .meta, Unity 6.7/Forward+, C#, MPB, Section 08, Results & Reports)
+python Tools/ci_guardrails.py
+
+# Tier-2 Full Local Unity 6000.7.0f1 CI (Compile, Shaders, M1 8/8, M2 54/54, M3/M4/M5 Unified Gate, 12-Figure Dry-Run)
+powershell -ExecutionPolicy Bypass -File Tools\run_unity_ci.ps1
+
+# Local Release CD (Build Windows x64 .exe, run -m5AutoVerify smoke test, zip + SHA256SUMS.txt)
+powershell -ExecutionPolicy Bypass -File Tools\build_release.ps1 -Version "v1.0"
+```
+
+### Repository Tree
+```text
+VirtualPlantCaretaker/
+├── .github/workflows/
+│   ├── ci-guardrails.yml             # Tier-1 GitHub Actions CI (Checks A–H)
+│   └── release-cd.yml                # Tag-triggered CD: CI + 12 IEEE figures + GitHub Release
+├── Tools/
+│   ├── ci_guardrails.py              # Tier-1 static repo, API, data & report guardrails
+│   ├── run_unity_ci.ps1              # Tier-2 local Unity 6000.7.0f1 batchmode CI runner
+│   └── build_release.ps1             # Local Windows x64 Release CD builder & verifier
+├── Assets/CREDITS.md                 # Section 08 procedural provenance & asset credits
+├── Paper/                            # IEEE course paper workspace
+├── Results/
+│   ├── metrics.csv                   # Canonical 30-scenario (10 × 3 species) benchmark CSV
+│   ├── benchmark_summary.json        # Structured Proposed vs. Baseline JSON summary
+│   ├── member2_geometry_metrics.csv  # 54-config procedural geometry & LOD matrix
+│   ├── integrated/                   # Post-merge scaling, RK4, raycast & camera framing data
+│   ├── historical_pre_integration/   # Archived pre-integration Phase 10.1–10.2 baselines
+│   ├── plots/                        # 12 paired PNG+PDF IEEE figures + FIGURE_INDEX.md
+│   ├── generate_plots.py             # Data-driven 300-DPI IEEE figure generator
+│   └── reproduce_all_figures.py      # One-command reproduction of all 12 IEEE figures
+├── docs/
+│   ├── screenshots/                  # 4 showcase screenshots embedded in README.md
+│   ├── Demo_Video_Script_And_Captions.md  # Timed live demo script & matching .srt captions
+│   ├── PROJECT_EXECUTION_PLAN.md     # 5-member architecture, contracts & milestone log
+│   ├── TEAMMATE_AGENT_SETUP.md       # Universal AI-agent onboarding guide
+│   └── Member1_Report.md .. Member5_Report.md  # All 5 completed individual engineering reports
+└── Unity_Project/                    # Self-contained Unity 6.7 LTS (6000.7.0f1) URP project
+    └── Assets/
+        ├── Config/                   # DefaultPlantConfig, HerbConfig, SucculentConfig, OrchidConfig
+        ├── Prefabs/{Environment,Interaction}/  # M4 Greenhouse & M3 Care Feedback prefabs
+        ├── Scenes/MainGarden.unity   # Integrated 3-species greenhouse scene
+        ├── Shaders/FoliageWindURP.shader  # Custom 4-pass URP 17.7 Forward+ foliage shader
+        └── Scripts/
+            ├── Simulation/           # Member 1: Coupled ODE/RK4, 3 species, FSM, SaveSystem
+            ├── Geometry/             # Member 2: ProceduralPlantMesh, PlantVisualController, Profiles
+            ├── Interaction/          # Member 3: GardenInteractionController, CameraOrbit, CareFeedbackVFX
+            ├── Environment/          # Member 4: DayNightCycle, SoilWetness, AudioManager, AtmosphereVFX
+            ├── Evaluation/           # Member 5: Baseline, BenchmarkRunner, RuntimeProfiler, SplitView
+            ├── UI/                   # GardenHUD, MainMenuOverlay, DemoCaptionOverlay
+            └── Editor/               # GardenSceneBuilder, ReleaseBuildTool
+```
+
+---
+
+## 👥 Team & Academic Credits (AASTMT ECE5702)
+
+| Member | Full Name | Student ID | GitHub | Subsystem & Individual Report | Status |
+| :---: | :--- | :---: | :--- | :--- | :---: |
+| **Member 1** | **Roaa Ahmed Omran** | `221005006` | [`@roaaahmed6677-bot`](https://github.com/roaaahmed6677-bot) | Coupled ODE/RK4 Physiology, 3 Species & FSM — [Member1_Report.md](docs/Member1_Report.md) | Merged ✅ (PR #2) |
+| **Member 2** | **Ahmed Khalid** | `231005397` | [`@ahmedkamel382`](https://github.com/ahmedkamel382) | 100% Procedural FSPM Geometry, LOD & URP Forward+ Shader — [Member2_Report.md](docs/Member2_Report.md) | Merged ✅ (PR #5) |
+| **Member 3** | **Omar Abdel Nasser** | `221006892` | [`@amorycr`](https://github.com/AmoryCR) | 3D Raycast Care Tools, Particle VFX & Orbit Camera — [Member3_Report.md](docs/Member3_Report.md) | Merged ✅ (PR #3) |
+| **Member 4** | **Hazem Taha** | `221006723` | [`@hazemt05`](https://github.com/hazemt05) | Day/Night URP Lighting, PBR Soil Wetness & 3D Spatial Audio — [Member4_Report.md](docs/Member4_Report.md) | Merged ✅ (PR #6) |
+| **Member 5** | **Bassel Adel** | `221004095` | [`@Basselad`](https://github.com/Basselad) | Baseline Model, Split View, HUD, Benchmarks & 12 IEEE Plots — [Member5_Report.md](docs/Member5_Report.md) | Merged ✅ (PR #4) |
+
+- **Asset Provenance & Credits:** See [Assets/CREDITS.md](Assets/CREDITS.md) (100% procedural botanical geometry, shaders, VFX, PBR textures, and synthesized audio).
+- **Demo Script & Subtitles:** See [docs/Demo_Video_Script_And_Captions.md](docs/Demo_Video_Script_And_Captions.md).
+- **Academic Scope Disclaimer:** *Virtual Plant Caretaker* is developed strictly as an interactive multimedia graphics, virtual reality, and simulation engineering project for AASTMT ECE5702. Zero clinical, medical, or therapeutic stress-reduction claims are made.

@@ -79,6 +79,7 @@ namespace VirtualPlantCaretaker.UI
         private LayoutElement headerModelBadgeLe;
         private LayoutElement leftToggleBtnLe;
         private LayoutElement rightToggleBtnLe;
+        private LayoutElement menuBtnLe;
 
         private bool leftCollapsed;
         private bool rightCollapsed;
@@ -272,6 +273,7 @@ namespace VirtualPlantCaretaker.UI
         /// </summary>
         public bool IsPointerOverHUD(Vector2 screenPosition)
         {
+            if (MainMenuOverlay.IsMenuOpen) return true;
             if (hudCanvas == null || !hudCanvas.isActiveAndEnabled) return false;
             if (ContainsScreenPoint(headerRect, screenPosition)) return true;
             if (ContainsScreenPoint(leftPanelRect, screenPosition)) return true;
@@ -1072,13 +1074,14 @@ namespace VirtualPlantCaretaker.UI
             }
 
             // Adapt header widths in ultraNarrow viewports (586x501) so zero badges/buttons clip horizontally
-            if (headerHlg != null) headerHlg.spacing = ultraNarrow ? 5f : 8f;
-            if (headerTitleLe != null) headerTitleLe.minWidth = ultraNarrow ? 120f : 180f;
-            if (headerClockLe != null) headerClockLe.minWidth = ultraNarrow ? 104f : 128f;
-            if (headerStateBadgeLe != null) { headerStateBadgeLe.minWidth = ultraNarrow ? 76f : 92f; headerStateBadgeLe.preferredWidth = headerStateBadgeLe.minWidth; }
-            if (headerModelBadgeLe != null) { headerModelBadgeLe.minWidth = ultraNarrow ? 108f : 130f; headerModelBadgeLe.preferredWidth = headerModelBadgeLe.minWidth; }
-            if (leftToggleBtnLe != null) { leftToggleBtnLe.minWidth = ultraNarrow ? 82f : 94f; leftToggleBtnLe.preferredWidth = leftToggleBtnLe.minWidth; }
-            if (rightToggleBtnLe != null) { rightToggleBtnLe.minWidth = ultraNarrow ? 78f : 88f; rightToggleBtnLe.preferredWidth = rightToggleBtnLe.minWidth; }
+            if (headerHlg != null) headerHlg.spacing = ultraNarrow ? 4f : 8f;
+            if (headerTitleLe != null) headerTitleLe.minWidth = ultraNarrow ? 104f : 172f;
+            if (headerClockLe != null) headerClockLe.minWidth = ultraNarrow ? 98f : 126f;
+            if (headerStateBadgeLe != null) { headerStateBadgeLe.minWidth = ultraNarrow ? 72f : 90f; headerStateBadgeLe.preferredWidth = headerStateBadgeLe.minWidth; }
+            if (headerModelBadgeLe != null) { headerModelBadgeLe.minWidth = ultraNarrow ? 102f : 126f; headerModelBadgeLe.preferredWidth = headerModelBadgeLe.minWidth; }
+            if (leftToggleBtnLe != null) { leftToggleBtnLe.minWidth = ultraNarrow ? 76f : 92f; leftToggleBtnLe.preferredWidth = leftToggleBtnLe.minWidth; }
+            if (rightToggleBtnLe != null) { rightToggleBtnLe.minWidth = ultraNarrow ? 74f : 86f; rightToggleBtnLe.preferredWidth = rightToggleBtnLe.minWidth; }
+            if (menuBtnLe != null) { menuBtnLe.minWidth = ultraNarrow ? 44f : 56f; menuBtnLe.preferredWidth = menuBtnLe.minWidth; }
 
             float panelW = ultraNarrow ? 244f : (compactModeActive ? 268f : 304f);
             float headerH = compactModeActive ? 42f : 50f;
@@ -1231,6 +1234,12 @@ namespace VirtualPlantCaretaker.UI
             });
             rightToggleBtnText = rightTog.txt;
             rightToggleBtnLe = rightTog.btn.GetComponent<LayoutElement>();
+
+            var menuBtn = CreateButton("BtnMenu", headerObj.transform, "Menu", Hex(0x28, 0x5B, 0x4C), 56f, 26f, () =>
+            {
+                MainMenuOverlay.Instance?.ToggleMenuFromGameplay();
+            });
+            menuBtnLe = menuBtn.btn.GetComponent<LayoutElement>();
         }
 
         private void BuildLeftTelemetryPanel(Transform parent)

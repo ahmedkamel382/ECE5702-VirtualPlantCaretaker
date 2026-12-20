@@ -4,18 +4,22 @@ AASTMT ECE5702 — Virtual Plant Caretaker (Topic 02)
 Tier-1 Repository Guardrails Validator (GitHub Actions & Local Pre-PR CI)
 
 Checks:
-  (a) Zero banned Unity/IDE artifacts tracked in Git
-  (b) Unity .meta pairing integrity (no missing asset/folder .meta, no orphan .meta)
-  (c) Unity 6000.7.0f1 version lock + URP 17.7 Forward+ renderer & shader loop lock
-  (d) Unity 6.7 LTS C# API hygiene (no FindFirstObjectByType, no FindObjectsSortMode, no user paths)
-  (e) MaterialPropertyBlock GetPropertyBlock safety check
-  (f) Final_Project.pdf Section 08 compliance (no clinical claims; Student ID + AI disclosure on PRs)
-  (g) Protected scene guard (non-M5 feature branches must not modify MainGarden.unity)
+  (A) Zero banned Unity/IDE/build artifacts tracked in Git
+  (B) Unity .meta pairing integrity (no missing asset/folder .meta, no orphan .meta)
+  (C) Unity 6000.7.0f1 version lock + URP 17.7 Forward+ renderer & shader loop lock
+  (D) Unity 6.7 LTS C# API hygiene (no FindFirstObjectByType, no FindObjectsSortMode, no user paths)
+  (E) MaterialPropertyBlock GetPropertyBlock safety check
+  (F) Final_Project.pdf Section 08 compliance (no clinical claims; Student ID + AI disclosure)
+  (G) Protected scene guard (non-M5 feature branches must not modify MainGarden.unity)
+  (H) Data, Figures & Reports Compliance Gate (Results CSV/JSON finite + 12 PNG/PDF + all 5 Member reports)
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
+import json
+import math
 import os
 import re
 import subprocess
@@ -26,12 +30,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 UNITY_ASSETS = REPO_ROOT / "Unity_Project" / "Assets"
 
 BANNED_PREFIXES = (
+    "Builds/",
     "Library/",
     "Temp/",
     "Obj/",
     "Logs/",
     "UserSettings/",
     ".vs/",
+    "Unity_Project/Builds/",
     "Unity_Project/Library/",
     "Unity_Project/Temp/",
     "Unity_Project/Obj/",
@@ -40,7 +46,7 @@ BANNED_PREFIXES = (
     "Unity_Project/.vs/",
 )
 
-BANNED_EXTENSIONS = (".csproj", ".sln", ".slnx", ".log")
+BANNED_EXTENSIONS = (".csproj", ".sln", ".slnx", ".log", ".exe", ".pyc")
 
 TRACKED_ASSET_EXTENSIONS = {
     ".cs", ".shader", ".shadergraph", ".asset", ".mat", ".prefab",
@@ -51,6 +57,14 @@ LEGACY_SCAFFOLD_MPB_FILES = {
     "Unity_Project/Assets/Scripts/Environment/DayNightCycle.cs",
     "Unity_Project/Assets/Scripts/Interaction/GardenInteractionController.cs",
     "Unity_Project/Assets/Scripts/Geometry/ProceduralPlantMesh.cs",
+}
+
+EXPECTED_MEMBER_IDS = {
+    "docs/Member1_Report.md": "221005006",
+    "docs/Member2_Report.md": "231005397",
+    "docs/Member3_Report.md": "221006892",
+    "docs/Member4_Report.md": "221006723",
+    "docs/Member5_Report.md": "221004095",
 }
 
 
@@ -77,7 +91,6 @@ def get_changed_files(base_ref: str | None) -> set[str]:
 
 
 def strip_csharp_comments(source: str) -> str:
-    # Remove /* ... */ block comments and // line comments
     no_block = re.sub(r"/\*.*?\*/", "", source, flags=re.DOTALL)
     no_line = re.sub(r"//.*", "", no_block)
     return no_line
@@ -87,7 +100,7 @@ def check_a_banned_artifacts(errors: list[str]) -> None:
     tracked = run_git(["ls-files"])
     for rel in tracked:
         norm = rel.replace("\\", "/")
-        if any(norm.startswith(prefix) for prefix in BANNED_PREFIXES):
+        if any(norm.startswith(prefix) for prefix in BANNED_PREFIXES) or "/__pycache__/" in f"/{norm}":
             errors.append(f"[A-BannedArtifact] Tracked banned directory file: {norm}")
         if norm.lower().endswith(BANNED_EXTENSIONS):
             errors.append(f"[A-BannedArtifact] Tracked banned extension file: {norm}")
@@ -96,14 +109,12 @@ def check_a_banned_artifacts(errors: list[str]) -> None:
 def check_b_meta_integrity(errors: list[str]) -> None:
     tracked = set(p.replace("\\", "/") for p in run_git(["ls-files", "Unity_Project/Assets"]))
     if not tracked:
-        # Fallback to filesystem walk if git index is unavailable
         tracked = {
             str(p.relative_to(REPO_ROOT)).replace("\\", "/")
             for p in UNITY_ASSETS.rglob("*")
             if p.is_file()
         }
 
-    # 1. Every asset file must have its companion .meta
     dirs_with_tracked_files: set[str] = set()
     for rel in sorted(tracked):
         if rel.endswith(".meta"):
@@ -119,13 +130,11 @@ def check_b_meta_integrity(errors: list[str]) -> None:
             if meta_rel not in tracked and not (REPO_ROOT / meta_rel).exists():
                 errors.append(f"[B-MetaIntegrity] Missing companion .meta for asset: {rel}")
 
-        # Track parent directories inside Unity_Project/Assets/
         parent = Path(rel).parent
         while str(parent).replace("\\", "/") != "Unity_Project/Assets" and len(parent.parts) > 2:
             dirs_with_tracked_files.add(str(parent).replace("\\", "/"))
             parent = parent.parent
 
-    # 2. Every subfolder under Unity_Project/Assets/ containing tracked files must have a folder .meta
     for d in sorted(dirs_with_tracked_files):
         folder_meta = f"{d}.meta"
         if folder_meta not in tracked and not (REPO_ROOT / folder_meta).exists():
@@ -153,7 +162,6 @@ def check_c_unity_version_and_forward_plus(errors: list[str]) -> None:
                 "[C-ForwardPlus] PC_Renderer.asset must keep m_RenderingMode: 2 (URP Forward+)."
             )
 
-    # Check any custom .shader files with _ADDITIONAL_LIGHTS also implement URP 17.7 Forward+ clustering
     for shader_path in UNITY_ASSETS.rglob("*.shader"):
         rel = str(shader_path.relative_to(REPO_ROOT)).replace("\\", "/")
         stxt = shader_path.read_text(encoding="utf-8", errors="ignore")
@@ -204,7 +212,6 @@ def check_e_mpb_safety(errors: list[str], warnings: list[str], changed_files: se
     if not scripts_dir.exists():
         return
 
-    # Matches .SetPropertyBlock(<non-null-arg>)
     non_null_set_mpb_re = re.compile(r"\.SetPropertyBlock\s*\(\s*(?!null\b)[A-Za-z_]")
 
     for cs_path in sorted(scripts_dir.rglob("*.cs")):
@@ -231,7 +238,6 @@ def check_f_course_compliance(
     if not docs_dir.exists():
         return
 
-    # Positive clinical claims check (explicitly allowing "no/zero/not ... clinical" disclaimers)
     positive_claim_re = re.compile(
         r"(?<!no )(?<!zero )(?<!not )(?<!non-)(?<!without )"
         r"\b(?:clinically proven|clinical stress[- ]reduction|treats anxiety|therapeutic efficacy|reduces cortisol)\b",
@@ -250,7 +256,6 @@ def check_f_course_compliance(
                     f"[F-CourseCompliance] {rel}:{line_no} contains a disallowed clinical/therapeutic claim."
                 )
 
-    # On feature branches / PRs (feat/m1-* .. feat/m5-*), validate the corresponding MemberX_Report.md
     m = re.match(r"^(?:origin/)?feat/m([1-5])-", branch_name or "")
     target_reports: set[str] = set()
     if m:
@@ -286,6 +291,94 @@ def check_g_protected_scene(errors: list[str], branch_name: str, changed_files: 
             )
 
 
+def _check_json_finite(obj: object, path: str, bad: list[str]) -> None:
+    if isinstance(obj, float):
+        if math.isnan(obj) or math.isinf(obj):
+            bad.append(f"{path}={obj}")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _check_json_finite(v, f"{path}.{k}", bad)
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            _check_json_finite(v, f"{path}[{i}]", bad)
+
+
+def check_h_data_figures_and_reports(errors: list[str]) -> None:
+    results_dir = REPO_ROOT / "Results"
+    if not results_dir.exists():
+        errors.append("[H-DataFiguresReports] Missing Results/ directory.")
+        return
+
+    # 1. Validate every CSV under Results/
+    csv_files = sorted(results_dir.rglob("*.csv"))
+    if not csv_files:
+        errors.append("[H-DataFiguresReports] No CSV files found under Results/.")
+    for csv_path in csv_files:
+        rel = str(csv_path.relative_to(REPO_ROOT)).replace("\\", "/")
+        try:
+            with csv_path.open("r", encoding="utf-8", newline="") as fp:
+                rows = list(csv.reader(fp))
+            if len(rows) < 2:
+                errors.append(f"[H-DataFiguresReports] CSV has no data rows: {rel}")
+                continue
+            cols = len(rows[0])
+            for r_idx, row in enumerate(rows[1:], start=2):
+                if len(row) != cols:
+                    errors.append(f"[H-DataFiguresReports] {rel}:{r_idx} column count {len(row)} != header {cols}")
+                    break
+                for cell in row:
+                    if cell.strip().lower() in ("nan", "inf", "-inf", "+inf", "infinity", "-infinity"):
+                        errors.append(f"[H-DataFiguresReports] {rel}:{r_idx} contains non-finite value '{cell}'")
+                        break
+        except Exception as exc:
+            errors.append(f"[H-DataFiguresReports] Failed to parse CSV {rel}: {exc}")
+
+    # 2. Validate every JSON under Results/
+    json_files = sorted(results_dir.rglob("*.json"))
+    if not json_files:
+        errors.append("[H-DataFiguresReports] No JSON files found under Results/.")
+    for json_path in json_files:
+        rel = str(json_path.relative_to(REPO_ROOT)).replace("\\", "/")
+        try:
+            data = json.loads(json_path.read_text(encoding="utf-8"))
+            bad: list[str] = []
+            _check_json_finite(data, "$", bad)
+            if bad:
+                errors.append(f"[H-DataFiguresReports] {rel} contains non-finite JSON values: {bad[:3]}")
+        except Exception as exc:
+            errors.append(f"[H-DataFiguresReports] Failed to parse JSON {rel}: {exc}")
+
+    # 3. Validate all 12 PNG + 12 PDF IEEE figures + FIGURE_INDEX.md
+    plots_dir = results_dir / "plots"
+    pngs = sorted(plots_dir.glob("fig*.png")) if plots_dir.exists() else []
+    pdfs = sorted(plots_dir.glob("fig*.pdf")) if plots_dir.exists() else []
+    fig_idx = plots_dir / "FIGURE_INDEX.md"
+    if len(pngs) != 12 or len(pdfs) != 12 or not fig_idx.exists():
+        errors.append(
+            f"[H-DataFiguresReports] Expected 12 PNG + 12 PDF + FIGURE_INDEX.md in Results/plots/, "
+            f"found {len(pngs)} PNG, {len(pdfs)} PDF, index={fig_idx.exists()}."
+        )
+    for fig in pngs + pdfs:
+        if fig.stat().st_size < 1000:
+            errors.append(f"[H-DataFiguresReports] Figure file is unexpectedly empty/small: {fig.name}")
+
+    # 4. Validate all 5 individual member reports
+    placeholder_re = re.compile(r"\[Student ID\]|\bTODO\b|\bTBD\b")
+    for rel, student_id in EXPECTED_MEMBER_IDS.items():
+        report_file = REPO_ROOT / rel
+        if not report_file.exists():
+            errors.append(f"[H-DataFiguresReports] Missing member report: {rel}")
+            continue
+        text = report_file.read_text(encoding="utf-8", errors="ignore")
+        if student_id not in text:
+            errors.append(f"[H-DataFiguresReports] {rel} missing expected Student ID {student_id}.")
+        if not re.search(r"AI[- ]Assisted Development Disclosure|AI Usage Disclosure|AI Disclosure", text, re.IGNORECASE):
+            errors.append(f"[H-DataFiguresReports] {rel} missing AI-Assisted Development Disclosure.")
+        m_ph = placeholder_re.search(text)
+        if m_ph:
+            errors.append(f"[H-DataFiguresReports] {rel} contains unresolved placeholder '{m_ph.group(0)}'.")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Virtual Plant Caretaker Tier-1 CI Guardrails")
     parser.add_argument("--base-ref", default=os.environ.get("GITHUB_BASE_REF", ""), help="Base git ref for PR diff checks")
@@ -313,8 +406,9 @@ def main() -> int:
     check_e_mpb_safety(errors, warnings, changed_files)
     check_f_course_compliance(errors, branch, changed_files)
     check_g_protected_scene(errors, branch, changed_files)
+    check_h_data_figures_and_reports(errors)
 
-    print("=== Virtual Plant Caretaker — Tier-1 CI Guardrails ===")
+    print("=== Virtual Plant Caretaker — Tier-1 CI Guardrails (A–H) ===")
     print(f"Branch: {branch or '(detached)'} | BaseRef: {base_ref or '(full-repo)'} | ChangedFiles: {len(changed_files)}")
 
     for w in warnings:
@@ -326,7 +420,7 @@ def main() -> int:
             print(f"FAIL  {e}")
         return 1
 
-    print("PASS  All 7 CI guardrail checks passed (0 errors).")
+    print("PASS  All 8 CI guardrail checks (A–H) passed (0 errors).")
     return 0
 
 

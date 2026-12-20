@@ -1,0 +1,900 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using Unity.Scripting.LifecycleManagement;
+using VirtualPlantCaretaker.Environment;
+using VirtualPlantCaretaker.Evaluation;
+using VirtualPlantCaretaker.Simulation;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+#endif
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
+
+namespace VirtualPlantCaretaker.UI
+{
+    /// <summary>
+    /// Full-featured dark-botanical Main Menu, How to Play, Settings, and Credits overlay
+    /// rendered above the live orbiting 3D greenhouse in Play Mode and standalone builds.
+    /// Automatically bypassed in -batchmode and -m5AutoVerify automation runs.
+    /// </summary>
+    [AutoStaticsCleanup]
+    public sealed partial class MainMenuOverlay : MonoBehaviour
+    {
+        public static MainMenuOverlay Instance { get; private set; }
+        public static bool IsMenuOpen => Instance != null && Instance.menuOpen;
+
+        public bool IsOpen => menuOpen;
+        public string CurrentPanelName => !menuOpen ? "Closed" : activePanel;
+        public Canvas MenuCanvas => menuCanvas;
+
+        private const string HostObjectName = "__MainMenuOverlay__";
+
+        private Canvas menuCanvas;
+        private CanvasScaler menuScaler;
+        private GameObject backdropObj;
+        private GameObject titlePanel;
+        private GameObject howToPlayPanel;
+        private GameObject settingsPanel;
+        private GameObject creditsPanel;
+
+        // Title buttons
+        private Button resumeBtn;
+        private Image resumeBtnBg;
+        private Button startNewBtn;
+        private Image startNewBtnBg;
+        private Button continueBtn;
+        private Image continueBtnBg;
+        private Text continueBtnText;
+
+        // Settings button labels
+        private Text settingAudioText;
+        private Text settingSolverText;
+        private Text settingWeatherText;
+        private Text settingDisplayText;
+
+        private Font uiFont;
+        private bool menuOpen;
+        private bool hasStartedSession;
+        private string activePanel = "Title";
+        private float titleOrbitYaw = 18f;
+        private bool cachedHudCanvasWasEnabled = true;
+        private readonly Dictionary<PlantSimulation, bool> savedPauseStates = new Dictionary<PlantSimulation, bool>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void AutoBootstrap()
+        {
+            if (ShouldBypassOverlay())
+                return;
+
+            if (Instance != null)
+                return;
+
+            GameObject go = new GameObject(HostObjectName);
+            Instance = go.AddComponent<MainMenuOverlay>();
+        }
+
+        public static bool ShouldBypassOverlay()
+        {
+            if (Application.isBatchMode)
+                return true;
+
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "-m5AutoVerify", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(args[i], "-skipMainMenu", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void Awake()
+        {
+            if (Instance != null && Instance != this)
+            {
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+            uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (uiFont == null)
+                uiFont = Font.CreateDynamicFontFromOSFont("Segoe UI", 14);
+        }
+
+        private void Start()
+        {
+            if (ShouldBypassOverlay())
+            {
+                Destroy(gameObject);
+                return;
+            }
+
+            EnsureEventSystem();
+            BuildCanvasHierarchy();
+            OpenMenu(fromGameplay: false);
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this)
+                Instance = null;
+        }
+
+        private void Update()
+        {
+#if ENABLE_INPUT_SYSTEM
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                HandleEscapeKey();
+            }
+#endif
+            if (menuOpen && activePanel == "Title" && !hasStartedSession)
+            {
+                AdvanceTitleOrbit(Time.unscaledDeltaTime);
+            }
+        }
+
+        public void HandleEscapeKey()
+        {
+            if (!menuOpen)
+            {
+                OpenMenu(fromGameplay: true);
+                return;
+            }
+
+            if (activePanel != "Title")
+            {
+                ShowTitlePanel();
+            }
+            else if (hasStartedSession)
+            {
+                OnResumeClicked();
+            }
+        }
+
+        public void ToggleMenuFromGameplay()
+        {
+            if (menuOpen)
+            {
+                if (hasStartedSession)
+                    OnResumeClicked();
+            }
+            else
+            {
+                OpenMenu(fromGameplay: true);
+            }
+        }
+
+        public void OpenMenu(bool fromGameplay)
+        {
+            if (fromGameplay)
+                hasStartedSession = true;
+
+            if (!menuOpen)
+            {
+                PauseAllScenePlants(recordPrevious: true);
+                SetHudVisible(false);
+            }
+
+            menuOpen = true;
+            if (menuCanvas != null)
+                menuCanvas.enabled = true;
+            if (backdropObj != null)
+                backdropObj.SetActive(true);
+
+            ShowTitlePanel();
+            RefreshDynamicButtons();
+        }
+
+        public void CloseMenu(bool unpausePlants)
+        {
+            menuOpen = false;
+            activePanel = "Closed";
+            if (backdropObj != null)
+                backdropObj.SetActive(false);
+            if (menuCanvas != null)
+                menuCanvas.enabled = false;
+
+            SetHudVisible(true);
+
+            if (unpausePlants)
+            {
+                foreach (PlantSimulation ps in GetScenePlants())
+                    ps.SetPaused(false);
+                savedPauseStates.Clear();
+            }
+            else
+            {
+                RestoreSavedPauseStates();
+            }
+
+            GardenHUD hud = FindAnyObjectByType<GardenHUD>();
+            hud?.RefreshUiNow();
+        }
+
+        public void ShowTitlePanel()
+        {
+            activePanel = "Title";
+            SetActivePanels(title: true, howToPlay: false, settings: false, credits: false);
+            RefreshDynamicButtons();
+        }
+
+        public void ShowHowToPlayPanel()
+        {
+            activePanel = "HowToPlay";
+            SetActivePanels(title: false, howToPlay: true, settings: false, credits: false);
+        }
+
+        public void ShowSettingsPanel()
+        {
+            activePanel = "Settings";
+            SetActivePanels(title: false, howToPlay: false, settings: true, credits: false);
+            RefreshSettingsLabels();
+        }
+
+        public void ShowCreditsPanel()
+        {
+            activePanel = "Credits";
+            SetActivePanels(title: false, howToPlay: false, settings: false, credits: true);
+        }
+
+        public void OnResumeClicked()
+        {
+            hasStartedSession = true;
+            RestoreOverviewIfNeeded();
+            CloseMenu(unpausePlants: false);
+        }
+
+        public void OnStartNewGardenClicked()
+        {
+            hasStartedSession = true;
+
+            SplitViewportController split = FindAnyObjectByType<SplitViewportController>();
+            if (split != null && split.IsSplitActive)
+                split.DisableSplitView();
+
+            foreach (PlantSimulation ps in GetScenePlants())
+            {
+                ps.SetBaselineMode(false);
+                ps.SetTimeScale(1f);
+                ps.ResetSimulation(true);
+                ps.SetPaused(false);
+            }
+
+            DayNightCycle dnc = FindAnyObjectByType<DayNightCycle>();
+            if (dnc != null)
+            {
+                dnc.SetGrowLamp(false);
+                dnc.SetWeatherMode(WeatherMode.Sunny, immediate: true);
+                dnc.ResetClock(9.5f);
+            }
+
+            ResetCameraToOverview();
+            CloseMenu(unpausePlants: true);
+        }
+
+        public void OnContinueSavedClicked()
+        {
+            if (!File.Exists(PlantSaveSystem.DefaultPath))
+                return;
+
+            hasStartedSession = true;
+
+            SplitViewportController split = FindAnyObjectByType<SplitViewportController>();
+            if (split != null && split.IsSplitActive)
+                split.DisableSplitView();
+
+            PlantSimulation[] plants = GetScenePlants();
+            if (PlantSaveSystem.TryLoad(plants, out float savedHour))
+            {
+                DayNightCycle dnc = FindAnyObjectByType<DayNightCycle>();
+                dnc?.ResetClock(savedHour);
+                ResetCameraToOverview();
+                CloseMenu(unpausePlants: true);
+            }
+        }
+
+        public void OnSplitViewStartClicked()
+        {
+            hasStartedSession = true;
+            ResetCameraToOverview();
+            CloseMenu(unpausePlants: true);
+
+            SplitViewportController split = FindAnyObjectByType<SplitViewportController>();
+            if (split != null && !split.IsSplitActive)
+                split.EnableSplitView();
+        }
+
+        public void OnExitClicked()
+        {
+#if UNITY_EDITOR
+            EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        private void AdvanceTitleOrbit(float dt)
+        {
+            CameraOrbitController orbit = FindAnyObjectByType<CameraOrbitController>();
+            Camera cam = Camera.main;
+            if (orbit == null || cam == null)
+                return;
+
+            titleOrbitYaw = (titleOrbitYaw + 8.5f * Mathf.Clamp(dt, 0f, 0.1f)) % 360f;
+            if (orbit.CurrentMode != CameraViewMode.Overview)
+                orbit.SetMode(CameraViewMode.Overview);
+
+            Transform pivot = orbit.OrbitTarget;
+            if (pivot == null)
+            {
+                PlantSimulation[] plants = GetScenePlants();
+                if (plants.Length > 0)
+                    pivot = plants[0].transform;
+            }
+
+            if (pivot != null)
+            {
+                orbit.Configure(cam, pivot, titleOrbitYaw, 18f, Mathf.Clamp(orbit.OrbitDistance, 2.55f, 4.2f));
+            }
+        }
+
+        private void ResetCameraToOverview()
+        {
+            CameraOrbitController orbit = FindAnyObjectByType<CameraOrbitController>();
+            Camera cam = Camera.main;
+            if (orbit == null)
+                return;
+
+            if (cam != null && orbit.OrbitTarget != null)
+            {
+                orbit.Configure(cam, orbit.OrbitTarget, 0f, 18f, 2.55f);
+            }
+            orbit.SetMode(CameraViewMode.Overview);
+            orbit.SnapImmediate();
+        }
+
+        private void RestoreOverviewIfNeeded()
+        {
+            if (hasStartedSession)
+                return;
+            ResetCameraToOverview();
+        }
+
+        private PlantSimulation[] GetScenePlants()
+        {
+            PlantSimulation[] all = FindObjectsByType<PlantSimulation>();
+            List<PlantSimulation> valid = new List<PlantSimulation>(all.Length);
+            for (int i = 0; i < all.Length; i++)
+            {
+                PlantSimulation ps = all[i];
+                if (ps == null || (ps.gameObject.hideFlags & HideFlags.HideAndDontSave) != 0)
+                    continue;
+                valid.Add(ps);
+            }
+            return valid.ToArray();
+        }
+
+        private void PauseAllScenePlants(bool recordPrevious)
+        {
+            if (recordPrevious)
+                savedPauseStates.Clear();
+
+            foreach (PlantSimulation ps in GetScenePlants())
+            {
+                if (recordPrevious)
+                    savedPauseStates[ps] = ps.IsPaused;
+                ps.SetPaused(true);
+            }
+        }
+
+        private void RestoreSavedPauseStates()
+        {
+            foreach (PlantSimulation ps in GetScenePlants())
+            {
+                if (savedPauseStates.TryGetValue(ps, out bool wasPaused))
+                    ps.SetPaused(wasPaused);
+                else
+                    ps.SetPaused(false);
+            }
+            savedPauseStates.Clear();
+        }
+
+        private void SetHudVisible(bool visible)
+        {
+            GardenHUD hud = FindAnyObjectByType<GardenHUD>();
+            if (hud == null || hud.HudCanvas == null)
+                return;
+
+            if (!visible)
+            {
+                cachedHudCanvasWasEnabled = hud.HudCanvas.enabled;
+                hud.HudCanvas.enabled = false;
+            }
+            else
+            {
+                hud.HudCanvas.enabled = cachedHudCanvasWasEnabled;
+            }
+        }
+
+        private void SetActivePanels(bool title, bool howToPlay, bool settings, bool credits)
+        {
+            if (titlePanel != null) titlePanel.SetActive(title);
+            if (howToPlayPanel != null) howToPlayPanel.SetActive(howToPlay);
+            if (settingsPanel != null) settingsPanel.SetActive(settings);
+            if (creditsPanel != null) creditsPanel.SetActive(credits);
+        }
+
+        private void RefreshDynamicButtons()
+        {
+            if (resumeBtn != null)
+                resumeBtn.gameObject.SetActive(hasStartedSession);
+
+            if (startNewBtnBg != null)
+                startNewBtnBg.color = hasStartedSession ? Hex(0x1D, 0x47, 0x3B) : Hex(0x37, 0xB9, 0x82);
+
+            bool hasSave = File.Exists(PlantSaveSystem.DefaultPath);
+            if (continueBtn != null)
+                continueBtn.interactable = hasSave;
+            if (continueBtnText != null)
+                continueBtnText.text = hasSave ? "Continue / Load Saved Garden" : "Continue (No Save Yet)";
+            if (continueBtnBg != null)
+                continueBtnBg.color = hasSave ? Hex(0x1D, 0x47, 0x3B) : Hex(0x17, 0x2B, 0x26);
+        }
+
+        private void RefreshSettingsLabels()
+        {
+            GardenAudioManager audio = FindAnyObjectByType<GardenAudioManager>();
+            if (settingAudioText != null)
+            {
+                bool muted = audio != null && audio.IsMuted;
+                settingAudioText.text = muted ? "MUTED" : "ON (Spatial 3D)";
+            }
+
+            PlantSimulation[] plants = GetScenePlants();
+            if (settingSolverText != null)
+            {
+                IntegrationMethod method = plants.Length > 0 ? plants[0].Integrator : IntegrationMethod.RK4;
+                settingSolverText.text = method == IntegrationMethod.RK4 ? "RK4 (4th-Order)" : "Euler (1st-Order)";
+            }
+
+            DayNightCycle dnc = FindAnyObjectByType<DayNightCycle>();
+            if (settingWeatherText != null)
+            {
+                WeatherMode wm = dnc != null ? dnc.WeatherMode : WeatherMode.Sunny;
+                settingWeatherText.text = wm.ToString();
+            }
+
+            if (settingDisplayText != null)
+            {
+                settingDisplayText.text = Screen.fullScreen ? "Fullscreen" : "Windowed";
+            }
+        }
+
+        private void EnsureEventSystem()
+        {
+            if (FindAnyObjectByType<EventSystem>() != null)
+                return;
+
+            GameObject es = new GameObject("EventSystem");
+            es.AddComponent<EventSystem>();
+#if ENABLE_INPUT_SYSTEM
+            es.AddComponent<InputSystemUIInputModule>();
+#else
+            es.AddComponent<StandaloneInputModule>();
+#endif
+        }
+
+        private void BuildCanvasHierarchy()
+        {
+            GameObject canvasObj = new GameObject("MainMenuCanvas");
+            canvasObj.transform.SetParent(transform, false);
+
+            menuCanvas = canvasObj.AddComponent<Canvas>();
+            menuCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            menuCanvas.sortingOrder = 100;
+
+            menuScaler = canvasObj.AddComponent<CanvasScaler>();
+            menuScaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            menuScaler.referenceResolution = new Vector2(1366f, 768f);
+            menuScaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            menuScaler.matchWidthOrHeight = 0.5f;
+
+            canvasObj.AddComponent<GraphicRaycaster>();
+
+            // Translucent botanical vignette backdrop
+            backdropObj = CreatePanel("MenuBackdrop", canvasObj.transform, Hex(0x09, 0x1A, 0x16, 150));
+            StretchFull(backdropObj.GetComponent<RectTransform>());
+
+            BuildTitlePanel(backdropObj.transform);
+            BuildHowToPlayPanel(backdropObj.transform);
+            BuildSettingsPanel(backdropObj.transform);
+            BuildCreditsPanel(backdropObj.transform);
+        }
+
+        private void BuildTitlePanel(Transform parent)
+        {
+            titlePanel = CreateCenteredCard("TitleCard", parent, 520f, 492f);
+            VerticalLayoutGroup vlg = AddCardLayout(titlePanel, 24, 24, 22, 20, 10f);
+
+            // Top emerald accent bar
+            GameObject accent = CreatePanel("AccentBar", titlePanel.transform, Hex(0x37, 0xB9, 0x82));
+            AddFixedHeight(accent, 4f);
+
+            CreateLabel("Eyebrow", titlePanel.transform, "AASTMT ECE5702  •  TOPIC 02  •  UNITY 6.7 LTS", 11, FontStyle.Bold, Hex(0xA6, 0xCD, 0xB4), TextAnchor.MiddleCenter, 18f);
+            CreateLabel("GameTitle", titlePanel.transform, "VIRTUAL PLANT CARETAKER", 26, FontStyle.Bold, Hex(0xF5, 0xF7, 0xEF), TextAnchor.MiddleCenter, 36f);
+            CreateLabel("Subtitle", titlePanel.transform, "Interactive 3D Procedural FSPM Botanical Simulation", 13, FontStyle.Normal, Hex(0xA6, 0xCD, 0xB4), TextAnchor.MiddleCenter, 22f);
+
+            AddSpacer(titlePanel.transform, 4f);
+
+            (resumeBtn, resumeBtnBg, _) = CreateMenuButton("BtnMenuResume", titlePanel.transform, "Resume Garden", Hex(0x37, 0xB9, 0x82), 40f, OnResumeClicked);
+            resumeBtn.gameObject.SetActive(false);
+
+            (startNewBtn, startNewBtnBg, _) = CreateMenuButton("BtnMenuStartNew", titlePanel.transform, "Start New Garden", Hex(0x37, 0xB9, 0x82), 40f, OnStartNewGardenClicked);
+            (continueBtn, continueBtnBg, continueBtnText) = CreateMenuButton("BtnMenuContinue", titlePanel.transform, "Continue / Load Saved Garden", Hex(0x1D, 0x47, 0x3B), 38f, OnContinueSavedClicked);
+            CreateMenuButton("BtnMenuSplitView", titlePanel.transform, "Split-View Comparison (Proposed vs. Baseline)", Hex(0xCA, 0x79, 0x53), 38f, OnSplitViewStartClicked);
+
+            // 2-column row: How to Play | Settings
+            Transform row1 = CreateButtonRow(titlePanel.transform, 36f, 10f);
+            CreateMenuButton("BtnMenuHowToPlay", row1, "How to Play", Hex(0x1D, 0x47, 0x3B), 36f, ShowHowToPlayPanel, flex: true);
+            CreateMenuButton("BtnMenuSettings", row1, "Settings", Hex(0x1D, 0x47, 0x3B), 36f, ShowSettingsPanel, flex: true);
+
+            // 2-column row: Credits & About | Exit
+            Transform row2 = CreateButtonRow(titlePanel.transform, 36f, 10f);
+            CreateMenuButton("BtnMenuCredits", row2, "Credits & About", Hex(0x1D, 0x47, 0x3B), 36f, ShowCreditsPanel, flex: true);
+            CreateMenuButton("BtnMenuExit", row2, "Exit", Hex(0x6E, 0x2A, 0x2A), 36f, OnExitClicked, flex: true);
+
+            AddSpacer(titlePanel.transform, 4f);
+            CreateLabel("FooterHint", titlePanel.transform, "Esc: Menu  •  1–4 & Space: Care Tools  •  Right-Drag / Q·E: Orbit  •  F9: Captions", 10, FontStyle.Normal, Hex(0x88, 0xB2, 0x9B), TextAnchor.MiddleCenter, 18f);
+        }
+
+        private void BuildHowToPlayPanel(Transform parent)
+        {
+            howToPlayPanel = CreateCenteredCard("HowToPlayCard", parent, 780f, 596f);
+            AddCardLayout(howToPlayPanel, 24, 24, 20, 20, 10f);
+
+            GameObject accent = CreatePanel("AccentBar", howToPlayPanel.transform, Hex(0x37, 0xB9, 0x82));
+            AddFixedHeight(accent, 4f);
+            CreateLabel("Title", howToPlayPanel.transform, "HOW TO PLAY — VIRTUAL PLANT CARETAKER", 20, FontStyle.Bold, Hex(0xF5, 0xF7, 0xEF), TextAnchor.MiddleCenter, 28f);
+
+            // Scrollable body
+            GameObject scrollObj = CreatePanel("HowToPlayScroll", howToPlayPanel.transform, Hex(0x0B, 0x1F, 0x1A, 225));
+            LayoutElement scrollLe = scrollObj.AddComponent<LayoutElement>();
+            scrollLe.flexibleHeight = 1f;
+            scrollLe.minHeight = 360f;
+            ScrollRect sr = scrollObj.AddComponent<ScrollRect>();
+            sr.horizontal = false;
+            sr.vertical = true;
+            sr.scrollSensitivity = 28f;
+
+            GameObject viewport = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(Mask));
+            viewport.transform.SetParent(scrollObj.transform, false);
+            StretchFull(viewport.GetComponent<RectTransform>(), 10f);
+            viewport.GetComponent<Image>().color = new Color(1f, 1f, 1f, 0.01f);
+            viewport.GetComponent<Mask>().showMaskGraphic = false;
+
+            GameObject content = new GameObject("Content", typeof(RectTransform));
+            content.transform.SetParent(viewport.transform, false);
+            RectTransform cRt = content.GetComponent<RectTransform>();
+            cRt.anchorMin = new Vector2(0f, 1f);
+            cRt.anchorMax = new Vector2(1f, 1f);
+            cRt.pivot = new Vector2(0.5f, 1f);
+            cRt.offsetMin = Vector2.zero;
+            cRt.offsetMax = Vector2.zero;
+
+            VerticalLayoutGroup cvlg = content.AddComponent<VerticalLayoutGroup>();
+            cvlg.padding = new RectOffset(8, 8, 8, 12);
+            cvlg.spacing = 8f;
+            cvlg.childControlWidth = true;
+            cvlg.childControlHeight = true;
+            cvlg.childForceExpandWidth = true;
+            cvlg.childForceExpandHeight = false;
+            ContentSizeFitter csf = content.AddComponent<ContentSizeFitter>();
+            csf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            sr.viewport = viewport.GetComponent<RectTransform>();
+            sr.content = cRt;
+
+            AddGuideSection(content.transform, "1. GOAL & MEET THE 3 PROCEDURAL SPECIES",
+                "Nurture three 100% procedural botanical species from Seedling through Vegetative and Budding into full Blooming maturity by balancing Moisture M(t), Light L(t), and Nutrients N(t):\n" +
+                "• Sunburst Herb (Left): Balanced water & light needs; fastest growth and lush radial flower crown.\n" +
+                "• Desert Succulent (Center): Drought-tolerant fleshy rosette; SENSITIVE to overwatering root-rot (keep M < 0.75).\n" +
+                "• Shade Orchid (Right): Loves higher moisture; SENSITIVE to bright light scorch (avoid Sunny midday + Grow Lamp ON).");
+
+            AddGuideSection(content.transform, "2. CARE TOOLS & CONTROLS",
+                "• Left-Click Plant / Pot / Soil: Select plant & apply active care tool (clicking the Grow Lamp toggles lighting).\n" +
+                "• Key 1 — Water (+0.26 Moisture): Hydrates plant and darkens/glosses PBR soil via SoilWetnessController.\n" +
+                "• Key 2 — Fertilize (+0.28 Nutrients): Boosts growth; avoid over-fertilizing above N > 0.95 (mild burn).\n" +
+                "• Key 3 — Prune (+0.12 Health & overwater relief): Works on Vegetative+ plants (blocked on Seedlings).\n" +
+                "• Key 4 — Grow Lamp: Adds +0.58 photosynthetic light at night or under Overcast skies.\n" +
+                "• Space: Apply Active Tool   |   Right-Drag or Q / E: Orbit Camera   |   Scroll: Zoom\n" +
+                "• Esc: Open / Close Menu   |   F9: Toggle Live Demo Captions (Left / Right Arrows step slides).");
+
+            AddGuideSection(content.transform, "3. HUD CONTROLS EXPLAINED",
+                "• 1x / 10x / 60x & Pause: Synchronized across the whole greenhouse (all 3 plants accelerate or pause together).\n" +
+                "• Weather: Cycle Sunny (1.00), PartlyCloudy (0.65), and Overcast (0.35) — dynamically adjusts light, shadows, and wind.\n" +
+                "• Solver (RK4 / Euler): Live-switch numerical ODE integrators across all 3 plants.\n" +
+                "• Cam (Overview / CloseUp) & Telemetry [-]/Controls [-]: Switch framing or collapse HUD drawers.\n" +
+                "• Save / Load: Persist all 3 plants, FSM histories, solver, and greenhouse clock to JSON.\n" +
+                "• Proposed / Baseline / Split View: Compare our regulated ODE against an unregulated Baseline side-by-side.\n" +
+                "• Run Scientific 10 & FPS Scaling: Isolated benchmarks — never overwrite your live greenhouse plants.");
+
+            CreateMenuButton("BtnBackFromHowToPlay", howToPlayPanel.transform, "Back to Main Menu", Hex(0x37, 0xB9, 0x82), 38f, ShowTitlePanel);
+            howToPlayPanel.SetActive(false);
+        }
+
+        private void BuildSettingsPanel(Transform parent)
+        {
+            settingsPanel = CreateCenteredCard("SettingsCard", parent, 560f, 380f);
+            AddCardLayout(settingsPanel, 24, 24, 20, 20, 12f);
+
+            GameObject accent = CreatePanel("AccentBar", settingsPanel.transform, Hex(0x37, 0xB9, 0x82));
+            AddFixedHeight(accent, 4f);
+            CreateLabel("Title", settingsPanel.transform, "SETTINGS", 20, FontStyle.Bold, Hex(0xF5, 0xF7, 0xEF), TextAnchor.MiddleCenter, 28f);
+
+            settingAudioText = CreateSettingRow(settingsPanel.transform, "Audio (Spatial 3D & Ambience)", "BtnSettingAudio", "ON (Spatial 3D)", () =>
+            {
+                GardenAudioManager audio = FindAnyObjectByType<GardenAudioManager>();
+                if (audio != null) audio.ToggleMute();
+                RefreshSettingsLabels();
+            });
+
+            settingSolverText = CreateSettingRow(settingsPanel.transform, "ODE Numerical Integrator", "BtnSettingSolver", "RK4 (4th-Order)", () =>
+            {
+                PlantSimulation[] plants = GetScenePlants();
+                IntegrationMethod next = (plants.Length > 0 && plants[0].Integrator == IntegrationMethod.RK4)
+                    ? IntegrationMethod.Euler
+                    : IntegrationMethod.RK4;
+                for (int i = 0; i < plants.Length; i++)
+                    plants[i].SetIntegrationMethod(next);
+                RefreshSettingsLabels();
+            });
+
+            settingWeatherText = CreateSettingRow(settingsPanel.transform, "Greenhouse Weather", "BtnSettingWeather", "Sunny", () =>
+            {
+                DayNightCycle dnc = FindAnyObjectByType<DayNightCycle>();
+                dnc?.CycleWeatherMode();
+                RefreshSettingsLabels();
+            });
+
+            settingDisplayText = CreateSettingRow(settingsPanel.transform, "Display Mode", "BtnSettingDisplay", "Windowed", () =>
+            {
+                Screen.fullScreen = !Screen.fullScreen;
+                RefreshSettingsLabels();
+            });
+
+            AddSpacer(settingsPanel.transform, 8f);
+            CreateMenuButton("BtnBackFromSettings", settingsPanel.transform, "Back to Main Menu", Hex(0x37, 0xB9, 0x82), 38f, ShowTitlePanel);
+            settingsPanel.SetActive(false);
+        }
+
+        private void BuildCreditsPanel(Transform parent)
+        {
+            creditsPanel = CreateCenteredCard("CreditsCard", parent, 640f, 470f);
+            AddCardLayout(creditsPanel, 24, 24, 20, 20, 10f);
+
+            GameObject accent = CreatePanel("AccentBar", creditsPanel.transform, Hex(0x37, 0xB9, 0x82));
+            AddFixedHeight(accent, 4f);
+            CreateLabel("Title", creditsPanel.transform, "CREDITS & ABOUT", 20, FontStyle.Bold, Hex(0xF5, 0xF7, 0xEF), TextAnchor.MiddleCenter, 28f);
+            CreateLabel("Course", creditsPanel.transform, "AASTMT ECE5702 — Multimedia & Virtual Reality (Topic 02: Virtual Plant Caretaker)", 12, FontStyle.Bold, Hex(0xA6, 0xCD, 0xB4), TextAnchor.MiddleCenter, 20f);
+
+            GameObject bodyBox = CreatePanel("CreditsBody", creditsPanel.transform, Hex(0x0B, 0x1F, 0x1A, 225));
+            LayoutElement bLe = bodyBox.AddComponent<LayoutElement>();
+            bLe.flexibleHeight = 1f;
+            bLe.minHeight = 280f;
+            VerticalLayoutGroup bvlg = bodyBox.AddComponent<VerticalLayoutGroup>();
+            bvlg.padding = new RectOffset(16, 16, 12, 12);
+            bvlg.spacing = 6f;
+            bvlg.childControlWidth = true;
+            bvlg.childControlHeight = true;
+
+            CreateWrappedText("TeamHeader", bodyBox.transform, "5-MEMBER PURE-UNITY DEVELOPMENT TEAM", 12, FontStyle.Bold, Hex(0x37, 0xB9, 0x82));
+            CreateWrappedText("TeamList", bodyBox.transform,
+                "• Member 1 — Roaa Ahmed Omran (221005006): Coupled ODE/RK4 Physiology, 3 Species & Hysteresis FSM\n" +
+                "• Member 2 — Ahmed Khalid (231005397): 100% Procedural FSPM Geometry, LOD & URP Forward+ Shader\n" +
+                "• Member 3 — Omar Abdel Nasser (221006892): 3D Raycast Care Tools, Particle VFX & Orbit Camera\n" +
+                "• Member 4 — Hazem Taha (221006723): Day/Night URP Lighting, PBR Soil Wetness & 3D Spatial Audio\n" +
+                "• Member 5 — Bassel Adel (221004095): Controlled Baseline, Split View, HUD, Benchmarks & 12 IEEE Plots",
+                12, FontStyle.Normal, Hex(0xF5, 0xF7, 0xEF));
+
+            CreateWrappedText("TechDisclosure", bodyBox.transform,
+                "Engine & Provenance: Unity 6.7 LTS (6000.7.0f1), URP 17.7.0 Forward+, C#. Zero external 3D plant models — all botanical geometry, foliage wind shaders, particle/soil/wood textures, and 44.1 kHz spatial audio are 100% procedurally generated in code.",
+                11, FontStyle.Normal, Hex(0xA6, 0xCD, 0xB4));
+
+            CreateWrappedText("ScopeNotice", bodyBox.transform,
+                "Academic Scope: Built strictly for interactive multimedia graphics and simulation engineering evaluation — no clinical or therapeutic claims are made.",
+                11, FontStyle.Italic, Hex(0xE6, 0xAA, 0x48));
+
+            CreateMenuButton("BtnBackFromCredits", creditsPanel.transform, "Back to Main Menu", Hex(0x37, 0xB9, 0x82), 38f, ShowTitlePanel);
+            creditsPanel.SetActive(false);
+        }
+
+        private Text CreateSettingRow(Transform parent, string labelText, string btnName, string initialValue, Action onClick)
+        {
+            GameObject row = CreatePanel(btnName + "_Row", parent, Hex(0x0B, 0x1F, 0x1A, 220));
+            LayoutElement rLe = row.AddComponent<LayoutElement>();
+            rLe.preferredHeight = 42f;
+            rLe.minHeight = 42f;
+
+            HorizontalLayoutGroup hlg = row.AddComponent<HorizontalLayoutGroup>();
+            hlg.padding = new RectOffset(14, 10, 6, 6);
+            hlg.spacing = 12f;
+            hlg.childAlignment = TextAnchor.MiddleLeft;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+
+            Text lbl = CreateLabel("Label", row.transform, labelText, 13, FontStyle.Bold, Hex(0xF5, 0xF7, 0xEF), TextAnchor.MiddleLeft, 28f);
+            lbl.GetComponent<LayoutElement>().flexibleWidth = 1f;
+
+            var btn = CreateMenuButton(btnName, row.transform, initialValue, Hex(0x1D, 0x47, 0x3B), 30f, onClick);
+            LayoutElement bLe = btn.btn.GetComponent<LayoutElement>();
+            bLe.preferredWidth = 176f;
+            bLe.minWidth = 176f;
+            return btn.txt;
+        }
+
+        private void AddGuideSection(Transform parent, string heading, string body)
+        {
+            CreateWrappedText("Heading", parent, heading, 12, FontStyle.Bold, Hex(0x37, 0xB9, 0x82));
+            CreateWrappedText("Body", parent, body, 11, FontStyle.Normal, Hex(0xF5, 0xF7, 0xEF));
+        }
+
+        private GameObject CreateCenteredCard(string name, Transform parent, float width, float height)
+        {
+            GameObject card = CreatePanel(name, parent, Hex(0x10, 0x2D, 0x26, 242));
+            RectTransform rt = card.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(width, height);
+            rt.anchoredPosition = Vector2.zero;
+            return card;
+        }
+
+        private VerticalLayoutGroup AddCardLayout(GameObject card, int l, int r, int t, int b, float spacing)
+        {
+            VerticalLayoutGroup vlg = card.AddComponent<VerticalLayoutGroup>();
+            vlg.padding = new RectOffset(l, r, t, b);
+            vlg.spacing = spacing;
+            vlg.childControlWidth = true;
+            vlg.childControlHeight = true;
+            vlg.childForceExpandWidth = true;
+            vlg.childForceExpandHeight = false;
+            return vlg;
+        }
+
+        private Transform CreateButtonRow(Transform parent, float height, float spacing)
+        {
+            GameObject row = new GameObject("ButtonRow", typeof(RectTransform));
+            row.transform.SetParent(parent, false);
+            LayoutElement le = row.AddComponent<LayoutElement>();
+            le.preferredHeight = height;
+            le.minHeight = height;
+            HorizontalLayoutGroup hlg = row.AddComponent<HorizontalLayoutGroup>();
+            hlg.spacing = spacing;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = true;
+            hlg.childForceExpandHeight = true;
+            return row.transform;
+        }
+
+        private (Button btn, Image bg, Text txt) CreateMenuButton(
+            string name, Transform parent, string label, Color bgColor, float height, Action onClick, bool flex = false)
+        {
+            GameObject obj = CreatePanel(name, parent, bgColor);
+            LayoutElement le = obj.AddComponent<LayoutElement>();
+            le.preferredHeight = height;
+            le.minHeight = height;
+            if (flex) le.flexibleWidth = 1f;
+
+            Button btn = obj.AddComponent<Button>();
+            Image img = obj.GetComponent<Image>();
+            btn.targetGraphic = img;
+
+            ColorBlock cb = btn.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = new Color(1.12f, 1.12f, 1.12f, 1f);
+            cb.pressedColor = new Color(0.86f, 0.86f, 0.86f, 1f);
+            cb.disabledColor = new Color(0.75f, 0.75f, 0.75f, 0.75f);
+            btn.colors = cb;
+
+            btn.onClick.AddListener(() => onClick?.Invoke());
+
+            GameObject txtObj = new GameObject("Text", typeof(RectTransform));
+            txtObj.transform.SetParent(obj.transform, false);
+            StretchFull(txtObj.GetComponent<RectTransform>(), 6f);
+            Text txt = txtObj.AddComponent<Text>();
+            txt.font = uiFont;
+            txt.text = label;
+            txt.fontSize = 13;
+            txt.fontStyle = FontStyle.Bold;
+            txt.color = Hex(0xF5, 0xF7, 0xEF);
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.raycastTarget = false;
+
+            return (btn, img, txt);
+        }
+
+        private Text CreateLabel(string name, Transform parent, string text, int size, FontStyle style, Color color, TextAnchor anchor, float height)
+        {
+            GameObject obj = new GameObject(name, typeof(RectTransform));
+            obj.transform.SetParent(parent, false);
+            LayoutElement le = obj.AddComponent<LayoutElement>();
+            le.preferredHeight = height;
+            le.minHeight = height;
+            Text t = obj.AddComponent<Text>();
+            t.font = uiFont;
+            t.text = text;
+            t.fontSize = size;
+            t.fontStyle = style;
+            t.color = color;
+            t.alignment = anchor;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        private Text CreateWrappedText(string name, Transform parent, string text, int size, FontStyle style, Color color)
+        {
+            GameObject obj = new GameObject(name, typeof(RectTransform));
+            obj.transform.SetParent(parent, false);
+            Text t = obj.AddComponent<Text>();
+            t.font = uiFont;
+            t.text = text;
+            t.fontSize = size;
+            t.fontStyle = style;
+            t.color = color;
+            t.alignment = TextAnchor.UpperLeft;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.lineSpacing = 1.22f;
+            t.raycastTarget = false;
+            return t;
+        }
+
+        private void AddSpacer(Transform parent, float height)
+        {
+            GameObject sp = new GameObject("Spacer", typeof(RectTransform));
+            sp.transform.SetParent(parent, false);
+            AddFixedHeight(sp, height);
+        }
+
+        private void AddFixedHeight(GameObject obj, float h)
+        {
+            LayoutElement le = obj.AddComponent<LayoutElement>();
+            le.preferredHeight = h;
+            le.minHeight = h;
+        }
+
+        private GameObject CreatePanel(string name, Transform parent, Color color)
+        {
+            GameObject obj = new GameObject(name, typeof(RectTransform));
+            obj.transform.SetParent(parent, false);
+            Image img = obj.AddComponent<Image>();
+            img.color = color;
+            return obj;
+        }
+
+        private static void StretchFull(RectTransform rt, float inset = 0f)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = new Vector2(inset, inset);
+            rt.offsetMax = new Vector2(-inset, -inset);
+        }
+
+        private static Color Hex(byte r, byte g, byte b, byte a = 255)
+        {
+            return new Color32(r, g, b, a);
+        }
+    }
+}
