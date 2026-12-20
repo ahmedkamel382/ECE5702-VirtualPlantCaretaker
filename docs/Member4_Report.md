@@ -120,6 +120,9 @@ dayNightCycle.RegisterSimulation(plantSim);
 audioManager.RegisterSimulation(plantSim);
 soilWetness.ConfigureLinks(plantSim, soilRenderer);
 // Leave M3's soilRenderer null once SoilWetnessController is explicitly wired.
-// HUD Weather toggle button:
-if (GUILayout.Button($"Weather: {dayNightCycle.WeatherMode}")) dayNightCycle.CycleWeatherMode();
+// HUD Weather toggle button (uGUI Canvas — matches M5 GardenHUD.cs & ci_guardrails.py):
+weatherButton.onClick.AddListener(() => { dayNightCycle.CycleWeatherMode(); UpdateWeatherLabel(); });
 ```
+
+### Post-Merge Scene Integration Note (For `Paper.pdf`)
+- In the merged `MainGarden.unity` scene (`4a31b52`), Member 5's `OpenPotPresentation` renders the open terracotta planters using Member 4's procedural PBR clay and soil materials (`Env_TerracottaClay.mat`, `Env_PottingSoil.mat`) and offsets `GrowLampRig` to `(0.32, 0.825, 0.68)` for clean camera framing across all 3 species.
