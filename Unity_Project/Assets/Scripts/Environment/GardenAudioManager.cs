@@ -63,6 +63,18 @@ namespace VirtualPlantCaretaker.Environment
         public float DayAmbientWeight => smoothedDayWeight;
         public float NightAmbientWeight => 1f - smoothedDayWeight;
 
+        // Read-only clip accessors & telemetry event for authentic demo/QA audio verification
+        public AudioClip DayAmbientClip => activeDayAmbientClip;
+        public AudioClip NightAmbientClip => activeNightAmbientClip;
+        public AudioClip WaterSfxClip => activeWaterClip;
+        public AudioClip FertilizeSfxClip => activeFertilizeClip;
+        public AudioClip PruneSfxClip => activePruneClip;
+        public AudioClip LampSfxClip => activeLampClip;
+        public AudioClip BloomChimeClip => activeBloomChimeClip;
+        public AudioClip WiltChimeClip => activeWiltChimeClip;
+
+        public event System.Action<string, float, Vector3> OnAudioClipTriggered;
+
         private void Awake()
         {
             ResolveReferences();
@@ -177,18 +189,18 @@ namespace VirtualPlantCaretaker.Environment
         }
 
         // Backward-compatible 0-arg API (called directly by Member 3's GardenInteractionController)
-        public void PlayWaterSfx() => PlayClipAt(activeWaterClip, 0.95f, 1.08f, ResolvePlantPosition());
-        public void PlayFertilizeSfx() => PlayClipAt(activeFertilizeClip, 0.98f, 1.04f, ResolvePlantPosition());
-        public void PlayPruneSfx() => PlayClipAt(activePruneClip, 0.95f, 1.10f, ResolvePlantPosition());
-        public void PlayLampToggleSfx(bool turnedOn) => PlayClipAt(activeLampClip, turnedOn ? 1.06f : 0.88f, turnedOn ? 1.08f : 0.92f, ResolveLampPosition());
+        public void PlayWaterSfx() => PlayClipAt("Water", activeWaterClip, 0.95f, 1.08f, ResolvePlantPosition());
+        public void PlayFertilizeSfx() => PlayClipAt("Fertilize", activeFertilizeClip, 0.98f, 1.04f, ResolvePlantPosition());
+        public void PlayPruneSfx() => PlayClipAt("Prune", activePruneClip, 0.95f, 1.10f, ResolvePlantPosition());
+        public void PlayLampToggleSfx(bool turnedOn) => PlayClipAt("Lamp", activeLampClip, turnedOn ? 1.06f : 0.88f, turnedOn ? 1.08f : 0.92f, ResolveLampPosition());
 
         // 3D Spatialized overloads for multi-plant interaction & Member 3 / Member 5 integration
-        public void PlayWaterSfx(Vector3 worldPosition) => PlayClipAt(activeWaterClip, 0.95f, 1.08f, worldPosition);
-        public void PlayFertilizeSfx(Vector3 worldPosition) => PlayClipAt(activeFertilizeClip, 0.98f, 1.04f, worldPosition);
-        public void PlayPruneSfx(Vector3 worldPosition) => PlayClipAt(activePruneClip, 0.95f, 1.10f, worldPosition);
-        public void PlayLampToggleSfx(bool turnedOn, Vector3 worldPosition) => PlayClipAt(activeLampClip, turnedOn ? 1.06f : 0.88f, turnedOn ? 1.08f : 0.92f, worldPosition);
-        public void PlayBloomChime(Vector3? worldPosition = null) => PlayClipAt(activeBloomChimeClip, 1f, 1f, worldPosition ?? ResolvePlantPosition());
-        public void PlayWiltChime(Vector3? worldPosition = null) => PlayClipAt(activeWiltChimeClip, 1f, 1f, worldPosition ?? ResolvePlantPosition());
+        public void PlayWaterSfx(Vector3 worldPosition) => PlayClipAt("Water", activeWaterClip, 0.95f, 1.08f, worldPosition);
+        public void PlayFertilizeSfx(Vector3 worldPosition) => PlayClipAt("Fertilize", activeFertilizeClip, 0.98f, 1.04f, worldPosition);
+        public void PlayPruneSfx(Vector3 worldPosition) => PlayClipAt("Prune", activePruneClip, 0.95f, 1.10f, worldPosition);
+        public void PlayLampToggleSfx(bool turnedOn, Vector3 worldPosition) => PlayClipAt("Lamp", activeLampClip, turnedOn ? 1.06f : 0.88f, turnedOn ? 1.08f : 0.92f, worldPosition);
+        public void PlayBloomChime(Vector3? worldPosition = null) => PlayClipAt("Bloom", activeBloomChimeClip, 1f, 1f, worldPosition ?? ResolvePlantPosition());
+        public void PlayWiltChime(Vector3? worldPosition = null) => PlayClipAt("Wilt", activeWiltChimeClip, 1f, 1f, worldPosition ?? ResolvePlantPosition());
 
         public void PlayCareSFX(CareTool tool, Vector3? worldPosition = null, bool lampTurnedOn = true)
         {
@@ -226,7 +238,7 @@ namespace VirtualPlantCaretaker.Environment
             }
         }
 
-        private void PlayClipAt(AudioClip clip, float minPitch, float maxPitch, Vector3 worldPosition)
+        private void PlayClipAt(string clipKey, AudioClip clip, float minPitch, float maxPitch, Vector3 worldPosition)
         {
             if (isMuted || sfxSource == null || clip == null)
             {
@@ -238,8 +250,10 @@ namespace VirtualPlantCaretaker.Environment
                 spatialEmitterTransform.position = worldPosition;
             }
 
-            sfxSource.pitch = Random.Range(minPitch, maxPitch);
+            float chosenPitch = Random.Range(minPitch, maxPitch);
+            sfxSource.pitch = chosenPitch;
             sfxSource.PlayOneShot(clip, sfxVolume);
+            OnAudioClipTriggered?.Invoke(clipKey, chosenPitch, worldPosition);
         }
 
         private void UpdateDayNightAmbientCrossfade(float dt)

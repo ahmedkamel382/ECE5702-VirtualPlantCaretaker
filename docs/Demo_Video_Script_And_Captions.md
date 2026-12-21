@@ -12,10 +12,10 @@
 | `0:18–0:36` | **Ch. 2** | Select **Sunburst Herb**, **Desert Succulent**, and **Shade Orchid**; toggle `Cam: CloseUp` and smoothly orbit Orchid, then return to `Overview`. |
 | `0:36–0:58` | **Ch. 3** | Apply **Water** (droplets + PBR soil darkening/gloss), **Fertilize** (golden sparkles), and attempt **Prune** on a Seedling (`InvalidStage` stage guard). |
 | `0:58–1:18` | **Ch. 4** | Cycle Weather (`PartlyCloudy -> Overcast`), advance to midnight with soft bokeh dust motes, and toggle **Grow Lamp ON** (URP Forward+ illumination). |
-| `1:18–1:42` | **Ch. 5** | Run **`60x` RK4** growth across all 6 FSM states into full Blooming maturity with live mesh rebuilds & `M(t)/H(t)` trend graph; apply mature **Prune**. |
-| `1:42–2:04` | **Ch. 6** | Trigger Desert Succulent overwatering root-rot (`OVERWTR`) and Sunburst Herb drought wilting droop cleanly clearing the terracotta rim. |
-| `2:04–2:26` | **Ch. 7** | Open Lecture-6 **Split View** (Left Proposed ODE vs. Right Baseline) under synchronized overwatering at `60x`, exposing biological divergence. |
-| `2:26–2:40` | **Ch. 8** | Click **Save**, perturb state, click **Load** to restore atomically; run isolated **Scientific 10** (`30/30 PASS`) and collapse HUD for blooming finale. |
+| `1:18–1:42` | **Ch. 5** | Run **`10x` RK4** growth in bright daylight (`PartlyCloudy`) across all 6 FSM states into full Blooming maturity with live mesh rebuilds & `M(t)/H(t)` trend graph; apply mature **Prune**. |
+| `1:42–2:04` | **Ch. 6** | Trigger Desert Succulent overwatering root-rot (`OVERWTR`) and Sunburst Herb drought wilting droop cleanly clearing the terracotta rim while Shade Orchid stays healthy. |
+| `2:04–2:28` | **Ch. 7** | Open Lecture-6 **Split View** (Left Proposed ODE vs. Right Baseline) in bright midday sun under synchronized overwatering, exposing biological divergence (`Dormant` vs. `Blooming`). |
+| `2:28–2:40` | **Ch. 8** | Click **Save**, perturb state, click **Load** to restore atomically from JSON, then collapse HUD for a blooming 3-species panorama finale. |
 
 *(Full 16-cue timed subtitles are stored directly in [`docs/Demo_Video_Captions.srt`](Demo_Video_Captions.srt) and burned into `Demo.mp4`.)*
 

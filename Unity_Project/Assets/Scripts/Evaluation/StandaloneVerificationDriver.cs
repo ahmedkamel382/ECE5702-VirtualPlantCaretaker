@@ -930,6 +930,40 @@ namespace VirtualPlantCaretaker.Evaluation
             Application.Quit(0);
         }
 
+        private static void WriteAudioClipToWav(AudioClip clip, string wavPath)
+        {
+            if (clip == null) return;
+            int samples = clip.samples;
+            int channels = clip.channels;
+            int sampleRate = clip.frequency;
+            float[] data = new float[samples * channels];
+            clip.GetData(data, 0);
+
+            using (var fs = new FileStream(wavPath, FileMode.Create, FileAccess.Write))
+            using (var bw = new BinaryWriter(fs))
+            {
+                int dataBytes = data.Length * 2;
+                bw.Write(Encoding.ASCII.GetBytes("RIFF"));
+                bw.Write(36 + dataBytes);
+                bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+                bw.Write(Encoding.ASCII.GetBytes("fmt "));
+                bw.Write(16);
+                bw.Write((short)1); // PCM
+                bw.Write((short)channels);
+                bw.Write(sampleRate);
+                bw.Write(sampleRate * channels * 2);
+                bw.Write((short)(channels * 2));
+                bw.Write((short)16);
+                bw.Write(Encoding.ASCII.GetBytes("data"));
+                bw.Write(dataBytes);
+                for (int i = 0; i < data.Length; i++)
+                {
+                    short pcm = (short)Mathf.RoundToInt(Mathf.Clamp(data[i], -1f, 1f) * 32767f);
+                    bw.Write(pcm);
+                }
+            }
+        }
+
         private IEnumerator RunDemoVideoRecording()
         {
             const int fps = 30;
@@ -942,6 +976,40 @@ namespace VirtualPlantCaretaker.Evaluation
             string outDir = Path.GetDirectoryName(demoOutputMp4Path);
             if (!string.IsNullOrEmpty(outDir))
                 Directory.CreateDirectory(outDir);
+            string clipsDir = Path.Combine(outDir ?? ".", "AudioClips");
+            Directory.CreateDirectory(clipsDir);
+
+            // Export genuine GardenAudioManager 44.1 kHz PCM clips directly from live Unity AudioClips
+            GardenAudioManager audioMgr = FindAnyObjectByType<GardenAudioManager>();
+            if (audioMgr != null)
+            {
+                WriteAudioClipToWav(audioMgr.DayAmbientClip, Path.Combine(clipsDir, "DayAmbient.wav"));
+                WriteAudioClipToWav(audioMgr.NightAmbientClip, Path.Combine(clipsDir, "NightAmbient.wav"));
+                WriteAudioClipToWav(audioMgr.WaterSfxClip, Path.Combine(clipsDir, "Water.wav"));
+                WriteAudioClipToWav(audioMgr.FertilizeSfxClip, Path.Combine(clipsDir, "Fertilize.wav"));
+                WriteAudioClipToWav(audioMgr.PruneSfxClip, Path.Combine(clipsDir, "Prune.wav"));
+                WriteAudioClipToWav(audioMgr.LampSfxClip, Path.Combine(clipsDir, "Lamp.wav"));
+                WriteAudioClipToWav(audioMgr.BloomChimeClip, Path.Combine(clipsDir, "Bloom.wav"));
+                WriteAudioClipToWav(audioMgr.WiltChimeClip, Path.Combine(clipsDir, "Wilt.wav"));
+            }
+
+            int framesWritten = 0;
+            List<string> audioEventsJson = new List<string>(128);
+            List<string> ambienceCurveJson = new List<string>(700);
+            List<string> chapterLogJson = new List<string>(16);
+
+            void RecordAudioEvent(string clipKey, float pitch, Vector3 worldPos)
+            {
+                float tSec = framesWritten / (float)fps;
+                float pan = Mathf.Clamp(worldPos.x * 0.45f, -0.55f, 0.55f);
+                audioEventsJson.Add(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "    {{ \"time\": {0:F3}, \"event\": \"{1}\", \"pitch\": {2:F3}, \"pan\": {3:F3} }}",
+                    tSec, clipKey, pitch, pan));
+            }
+
+            if (audioMgr != null)
+                audioMgr.OnAudioClipTriggered += RecordAudioEvent;
 
             Process ffmpeg = null;
             Stream stdin = null;
@@ -970,17 +1038,29 @@ namespace VirtualPlantCaretaker.Evaluation
             catch (Exception ex)
             {
                 Debug.LogError("[M5DemoRecord] Failed to start ffmpeg: " + ex.Message);
+                if (audioMgr != null) audioMgr.OnAudioClipTriggered -= RecordAudioEvent;
                 Application.Quit(1);
                 yield break;
             }
 
-            int framesWritten = 0;
+            DayNightCycle dnc = FindAnyObjectByType<DayNightCycle>();
+
             IEnumerator CaptureFrames(int count, Action<int> perFrameAction = null)
             {
                 for (int i = 0; i < count; i++)
                 {
                     perFrameAction?.Invoke(i);
                     yield return new WaitForEndOfFrame();
+                    if (framesWritten % 8 == 0)
+                    {
+                        float tSec = framesWritten / (float)fps;
+                        float dl = dnc != null ? dnc.DaylightFactor : 1.0f;
+                        float ws = dnc != null ? dnc.WindStrength : 0.28f;
+                        ambienceCurveJson.Add(string.Format(
+                            CultureInfo.InvariantCulture,
+                            "    {{ \"time\": {0:F3}, \"daylight\": {1:F4}, \"wind\": {2:F4} }}",
+                            tSec, dl, ws));
+                    }
                     if (stdin != null && Screen.width == w && Screen.height == h)
                     {
                         readTex.ReadPixels(readRect, 0, 0, false);
@@ -991,6 +1071,14 @@ namespace VirtualPlantCaretaker.Evaluation
                 }
             }
 
+            void MarkChapter(string label)
+            {
+                chapterLogJson.Add(string.Format(
+                    CultureInfo.InvariantCulture,
+                    "    {{ \"chapter\": \"{0}\", \"startFrame\": {1}, \"startSec\": {2:F3} }}",
+                    label, framesWritten, framesWritten / (float)fps));
+            }
+
             void ClickUi(string btnName)
             {
                 GameObject go = GameObject.Find(btnName);
@@ -999,41 +1087,40 @@ namespace VirtualPlantCaretaker.Evaluation
                 ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerClickHandler);
             }
 
-            MainMenuOverlay menu = MainMenuOverlay.Instance;
             GardenHUD hud = FindAnyObjectByType<GardenHUD>();
             GardenInteractionController interaction = FindAnyObjectByType<GardenInteractionController>();
             CameraOrbitController orbit = FindAnyObjectByType<CameraOrbitController>();
-            DayNightCycle dnc = FindAnyObjectByType<DayNightCycle>();
             SplitViewportController split = FindAnyObjectByType<SplitViewportController>();
-            BenchmarkRunner runner = FindAnyObjectByType<BenchmarkRunner>();
             PlantSimulation[] sims = FindObjectsByType<PlantSimulation>();
             Array.Sort(sims, (a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
 
             // -----------------------------------------------------------------
             // CH 1 (0:00–0:18, 540 frames): Main Menu -> How to Play -> Start New Garden
             // -----------------------------------------------------------------
-            yield return CaptureFrames(240); // 8.0s orbiting greenhouse behind Main Menu
+            MarkChapter("Ch1_MainMenu");
+            yield return CaptureFrames(240); // 0:00–0:08 orbiting sunlit greenhouse behind Main Menu
             ClickUi("BtnMenuHowToPlay");
-            yield return CaptureFrames(150); // 5.0s How to Play panel
+            yield return CaptureFrames(150); // 0:08–0:13 How to Play panel
             ClickUi("BtnBackFromHowToPlay");
-            yield return CaptureFrames(60);  // 2.0s back on Title
+            yield return CaptureFrames(60);  // 0:13–0:15 back on Title
             ClickUi("BtnMenuStartNew");
-            yield return CaptureFrames(90);  // 3.0s crisp Cold-Start Overview
+            yield return CaptureFrames(90);  // 0:15–0:18 crisp Cold-Start Overview
 
             // -----------------------------------------------------------------
             // CH 2 (0:18–0:36, 540 frames): 3 Procedural Species & Close-Up Orbit
             // -----------------------------------------------------------------
-            // Grow to lively Vegetative/Budding silhouettes so species differences pop visually
+            MarkChapter("Ch2_ThreeSpecies_Camera");
+            dnc?.ResetClock(10.5f);
             sims[0].ConfigureScenarioState(0.55f, 0.72f, 0.62f, 0.94f, 0.62f);
             sims[1].ConfigureScenarioState(0.32f, 0.80f, 0.58f, 0.94f, 0.65f);
-            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.62f, 0.94f, 0.78f);
+            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.62f, 0.94f, 0.82f);
             foreach (PlantSimulation ps in sims) ps.GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
             interaction?.SelectPlant(sims[0], focusCamera: false);
             hud?.RefreshUiNow();
-            yield return CaptureFrames(90);  // 3.0s Sunburst Herb selected
+            yield return CaptureFrames(90);  // 0:18–0:21 Sunburst Herb selected
             interaction?.SelectPlant(sims[1], focusCamera: false);
             hud?.RefreshUiNow();
-            yield return CaptureFrames(90);  // 3.0s Desert Succulent selected
+            yield return CaptureFrames(90);  // 0:21–0:24 Desert Succulent selected
             interaction?.SelectPlant(sims[2], focusCamera: true);
             orbit?.SetMode(CameraViewMode.CloseUp);
             hud?.RefreshUiNow();
@@ -1045,36 +1132,37 @@ namespace VirtualPlantCaretaker.Evaluation
                     float yaw = -25f + (f / 270f) * 75f;
                     orbit.Configure(mainCam, sims[2].transform, yaw, 19f, 2.05f);
                 }
-            }); // 9.0s smooth Close-Up orbit around Shade Orchid
+            }); // 0:24–0:33 smooth Close-Up orbit around Shade Orchid
             if (orbit != null && mainCam != null)
             {
                 orbit.Configure(mainCam, sims[1].transform, 0f, 18f, 2.55f);
                 orbit.SetMode(CameraViewMode.Overview);
                 orbit.SnapImmediate();
             }
-            yield return CaptureFrames(90); // 3.0s back in Overview
+            yield return CaptureFrames(90); // 0:33–0:36 Overview
 
             // -----------------------------------------------------------------
             // CH 3 (0:36–0:58, 660 frames): Water + Soil Wetness, Fertilize, Seedling Prune Guard
             // -----------------------------------------------------------------
+            MarkChapter("Ch3_CareTools_Guards");
+            dnc?.ResetClock(11.0f);
             sims[0].ConfigureScenarioState(0.24f, 0.72f, 0.58f, 0.92f, 0.68f);
             interaction?.SelectPlant(sims[0], focusCamera: false);
             interaction?.SelectTool(CareTool.Water);
             hud?.RefreshUiNow();
-            yield return CaptureFrames(60); // 2.0s dry soil contrast
-            interaction?.PerformToolAction(CareTool.Water);
+            yield return CaptureFrames(60);  // 0:36–0:38 dry soil contrast
+            interaction?.PerformToolAction(CareTool.Water); // Real Water splash SFX + droplet VFX!
             hud?.RefreshUiNow();
-            yield return CaptureFrames(180); // 6.0s water droplet VFX + soil darkening/gloss
+            yield return CaptureFrames(180); // 0:38–0:44 droplets + dark glossy wet soil
 
             interaction?.SelectPlant(sims[1], focusCamera: false);
             interaction?.SelectTool(CareTool.Fertilize);
             hud?.RefreshUiNow();
             yield return CaptureFrames(45);
-            interaction?.PerformToolAction(CareTool.Fertilize);
+            interaction?.PerformToolAction(CareTool.Fertilize); // Real Fertilize chime SFX + sparkles!
             hud?.RefreshUiNow();
-            yield return CaptureFrames(165); // 5.5s golden sparkle burst VFX
+            yield return CaptureFrames(165); // 0:45.5–0:51 golden sparkle burst VFX
 
-            // Seedling Prune stage guard demonstration
             sims[2].ConfigureScenarioState(0.60f, 0.58f, 0.60f, 0.90f, 0.08f);
             sims[2].GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
             interaction?.SelectPlant(sims[2], focusCamera: false);
@@ -1083,140 +1171,215 @@ namespace VirtualPlantCaretaker.Evaluation
             yield return CaptureFrames(45);
             interaction?.PerformToolAction(CareTool.Prune); // Rejected: InvalidStage!
             hud?.RefreshUiNow();
-            yield return CaptureFrames(165); // 5.5s visible rejection message on bottom status bar
+            yield return CaptureFrames(165); // 0:52.5–0:58 visible Seedling rejection message
 
             // -----------------------------------------------------------------
-            // CH 4 (0:58–1:18, 600 frames): Weather, 24h Night Cycle & Forward+ Grow Lamp
+            // CH 4 (0:58–1:18, 600 frames): Weather, 24h Night Crossfade & Forward+ Grow Lamp
             // -----------------------------------------------------------------
+            MarkChapter("Ch4_Weather_Night_GrowLamp");
             sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.62f, 0.95f, 0.92f);
             sims[2].GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
-            dnc?.SetWeatherMode(WeatherMode.PartlyCloudy, immediate: false);
+            // Click real HUD BtnWeather so bottom status clears "Cannot prune a Seedling..." immediately!
+            ClickUi("BtnWeather"); // Sunny -> PartlyCloudy
             hud?.RefreshUiNow();
-            yield return CaptureFrames(120); // 4.0s PartlyCloudy transition
-            dnc?.SetWeatherMode(WeatherMode.Overcast, immediate: false);
+            yield return CaptureFrames(120); // 0:58–1:02 PartlyCloudy status & soft shadows
+            ClickUi("BtnWeather"); // PartlyCloudy -> Overcast
             hud?.RefreshUiNow();
             yield return CaptureFrames(180, f =>
             {
-                float hr = Mathf.Lerp(10.5f, 23.8f, f / 179f);
+                float hr = Mathf.Lerp(11.5f, 23.8f, f / 179f);
                 dnc?.ResetClock(hr);
-            }); // 6.0s sunset -> midnight Overcast
+            }); // 1:02–1:08 sunset -> midnight Overcast (day birdsong crossfades to night crickets!)
             dnc?.ResetClock(0.2f);
-            yield return CaptureFrames(60); // 2.0s dark midnight contrast
-            dnc?.SetGrowLamp(true);
+            yield return CaptureFrames(60);  // 1:08–1:10 dark midnight contrast + cricket ambience
+            // Click real HUD BtnLamp so Grow Lamp click SFX plays AND status updates to "Grow Lamp ON"!
+            ClickUi("BtnLamp");
             hud?.RefreshUiNow();
-            yield return CaptureFrames(240); // 8.0s warm magenta Forward+ Grow Lamp + soft bokeh dust motes
+            yield return CaptureFrames(240); // 1:10–1:18 warm magenta Forward+ Grow Lamp + bokeh dust motes
 
             // -----------------------------------------------------------------
-            // CH 5 (1:18–1:42, 720 frames): 60x Growth, RK4 Solver & Mature Prune
+            // CH 5 (1:18–1:42, 720 frames): Bright Daylight 10x RK4 Growth & Mature Prune
             // -----------------------------------------------------------------
-            dnc?.SetGrowLamp(false);
-            dnc?.SetWeatherMode(WeatherMode.Sunny, immediate: true);
-            dnc?.ResetClock(10.0f);
+            MarkChapter("Ch5_Daylight_RK4_Growth");
+            ClickUi("BtnLamp"); // Grow Lamp OFF (audible click SFX)
+            dnc?.SetWeatherMode(WeatherMode.PartlyCloudy, immediate: true);
+            dnc?.ResetClock(9.5f);
             foreach (PlantSimulation ps in sims)
             {
                 ps.SetIntegrationMethod(IntegrationMethod.RK4);
                 ps.ResetSimulation(true);
-                ps.SetTimeScale(60f);
+                ps.SetTimeScale(10f);
                 ps.SetPaused(false);
             }
             interaction?.SelectPlant(sims[0], focusCamera: false);
+            interaction?.SelectTool(CareTool.Water);
             hud?.RefreshUiNow();
+            int lastWaterSfxFrame = -999;
             yield return CaptureFrames(510, f =>
             {
-                // Periodic optimal care during 60x growth so all 3 species reach full Blooming!
-                if (f > 0 && f % 65 == 0)
+                // Keep bright daylight progression (09:30 -> 14:30) under PartlyCloudy (L~0.62 optimal for ALL 3 species!)
+                dnc?.ResetClock(Mathf.Lerp(9.5f, 14.5f, f / 509f));
+                // Keep all 3 species comfortably inside their species-specific OPT moisture/nutrient bands -> lush blooming!
+                if (f > 0 && f % 12 == 0)
                 {
-                    if (sims[0].Moisture < 0.60f) sims[0].ApplyWater(1f);
-                    if (sims[1].Moisture < 0.36f) sims[1].ApplyWater(0.8f);
-                    if (sims[2].Moisture < 0.68f) sims[2].ApplyWater(1f);
+                    if (sims[0].Moisture < 0.54f)
+                    {
+                        sims[0].ApplyWater(0.70f);
+                        if (f - lastWaterSfxFrame >= 95)
+                        {
+                            audioMgr?.PlayWaterSfx(sims[0].transform.position);
+                            lastWaterSfxFrame = f;
+                        }
+                    }
+                    if (sims[1].Moisture < 0.28f) sims[1].ApplyWater(0.55f);
+                    if (sims[2].Moisture < 0.56f) sims[2].ApplyWater(0.70f);
+                    if (sims[0].Nutrients < 0.56f) sims[0].ApplyFertilizer(0.65f);
+                    if (sims[1].Nutrients < 0.54f) sims[1].ApplyFertilizer(0.60f);
+                    if (sims[2].Nutrients < 0.56f) sims[2].ApplyFertilizer(0.65f);
                 }
-                if (f > 0 && f % 130 == 0)
+                if (f == 135 || f == 300)
                 {
-                    foreach (PlantSimulation ps in sims)
-                        if (ps.Nutrients < 0.62f) ps.ApplyFertilizer(0.8f);
+                    audioMgr?.PlayFertilizeSfx(sims[0].transform.position);
                 }
-            }); // 17.0s live 60x RK4 growth from Seedling -> Vegetative -> Budding -> Blooming!
+            }); // 1:18–1:35 bright daylight 10x RK4 growth: Seedling -> Vegetative -> Budding -> Blooming + Bloom chimes!
             foreach (PlantSimulation ps in sims) ps.SetTimeScale(1f);
-            // Mature Prune succeeds with leaf burst & health boost
-            sims[0].ConfigureScenarioState(0.62f, 0.72f, 0.65f, 0.80f, 0.96f);
-            sims[0].GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            dnc?.SetWeatherMode(WeatherMode.Sunny, immediate: true);
+            dnc?.ResetClock(14.5f);
+            // Mature Prune succeeds cleanly with leaf-snip VFX + Prune SFX!
+            sims[0].ConfigureScenarioState(0.58f, 0.78f, 0.66f, 0.82f, 0.96f);
+            sims[1].ConfigureScenarioState(0.34f, 0.82f, 0.64f, 0.95f, 0.94f);
+            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.64f, 0.96f, 0.95f);
+            foreach (PlantSimulation ps in sims) ps.GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            interaction?.SelectPlant(sims[0], focusCamera: false);
             interaction?.SelectTool(CareTool.Prune);
-            interaction?.PerformToolAction(CareTool.Prune);
             hud?.RefreshUiNow();
-            yield return CaptureFrames(210); // 7.0s blooming canopy + mature prune confirmation
+            yield return CaptureFrames(30);
+            interaction?.PerformToolAction(CareTool.Prune); // Real Prune snip SFX + leaf burst!
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(180); // 1:36–1:42 bright blooming 3-species canopy + Prune confirmation
 
             // -----------------------------------------------------------------
-            // CH 6 (1:42–2:04, 660 frames): Biological Stress Contrast (Root-Rot + Drought Wilting)
+            // CH 6 (1:42–2:04, 660 frames): Bright Daylight Biological Stress Contrast
             // -----------------------------------------------------------------
-            sims[0].ConfigureScenarioState(0.58f, 0.72f, 0.65f, 0.96f, 0.94f);
-            sims[1].ConfigureScenarioState(0.35f, 0.82f, 0.62f, 0.95f, 0.92f);
-            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.64f, 0.95f, 0.94f);
+            MarkChapter("Ch6_BiologicalStress_Daylight");
+            dnc?.SetWeatherMode(WeatherMode.PartlyCloudy, immediate: true);
+            dnc?.ResetClock(11.0f);
+            sims[0].ConfigureScenarioState(0.18f, 0.62f, 0.60f, 0.62f, 0.92f); // Herb drying into drought wilting
+            sims[1].ConfigureScenarioState(0.54f, 0.62f, 0.62f, 0.90f, 0.92f); // Succulent about to be overwatered
+            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.64f, 0.96f, 0.95f); // Healthy Shade Orchid contrast
             foreach (PlantSimulation ps in sims) ps.GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
             interaction?.SelectPlant(sims[1], focusCamera: false);
             interaction?.SelectTool(CareTool.Water);
-            yield return CaptureFrames(60);
-            // Overwater Succulent + run 60x to trigger visible root-rot & Herb drought wilting
-            sims[0].ConfigureScenarioState(0.10f, 0.75f, 0.58f, 0.52f, 0.88f);
-            sims[1].ApplyWater(1.5f);
-            sims[1].ApplyWater(1.5f);
-            sims[1].ApplyWater(1.5f);
-            foreach (PlantSimulation ps in sims) ps.SetTimeScale(60f);
-            yield return CaptureFrames(360, f =>
-            {
-                if (f % 45 == 0 && sims[1].Moisture < 0.96f) sims[1].ApplyWater(1.0f);
-            }); // 12.0s real-time root-rot & wilting progression
-            foreach (PlantSimulation ps in sims) ps.SetTimeScale(1f);
             hud?.RefreshUiNow();
-            yield return CaptureFrames(240); // 8.0s clear view of OVERWTR Succulent + Wilting Herb
-
-            // -----------------------------------------------------------------
-            // CH 7 (2:04–2:26, 660 frames): Lecture-6 Split-View Proposed vs. Baseline Divergence
-            // -----------------------------------------------------------------
-            sims[0].ConfigureScenarioState(0.58f, 0.72f, 0.65f, 0.95f, 0.55f);
-            sims[1].ConfigureScenarioState(0.35f, 0.82f, 0.62f, 0.95f, 0.92f);
-            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.64f, 0.95f, 0.92f);
-            foreach (PlantSimulation ps in sims) ps.GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
-            interaction?.SelectPlant(sims[0], focusCamera: false);
-            yield return CaptureFrames(30);
-            split?.EnableSplitView();
-            split?.SetSynchronizedTimeScale(60f);
-            hud?.RefreshUiNow();
-            yield return CaptureFrames(570, f =>
+            yield return CaptureFrames(45); // 1:42–1:43.5
+            // Spaced audible Water splashes at 10x speed -> Desert Succulent stays OVERWTR (M > 0.85, 3x root-rot!)
+            foreach (PlantSimulation ps in sims) ps.SetTimeScale(10f);
+            yield return CaptureFrames(375, f =>
             {
-                if (f == 25 || f == 75 || f == 125 || f == 175 || f == 225 || f == 275 || f == 325 || f == 375)
+                dnc?.ResetClock(Mathf.Lerp(11.0f, 12.5f, f / 374f));
+                if (f == 15 || f == 75 || f == 135 || f == 195 || f == 255 || f == 315)
                 {
-                    split?.ApplySynchronizedCare(CareTool.Water, "DemoSplit", 1.2f, playAudioFeedback: false);
+                    interaction?.PerformToolAction(CareTool.Water);
                 }
-            }); // 19.0s live synchronized overwatering: Left Proposed degrades while Right Baseline keeps blooming!
-            split?.SetSynchronizedTimeScale(1f);
-            split?.DisableSplitView();
-            yield return CaptureFrames(60); // 2.0s clean return to Single-Viewport
+                // Keep Shade Orchid lush & blooming as healthy right-side contrast
+                if (f % 20 == 0 && sims[2].Moisture < 0.62f) sims[2].ApplyWater(0.7f);
+            }); // 1:43.5–1:56 real-time Succulent OVERWTR root-rot + Herb drought wilting droop!
+            foreach (PlantSimulation ps in sims) ps.SetTimeScale(1f);
+            dnc?.ResetClock(12.5f);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(240); // 1:56–2:04 clear bright daylight view of OVERWTR Succulent + Wilting Herb
 
             // -----------------------------------------------------------------
-            // CH 8 (2:26–2:40, 420 frames): Save/Load + Isolated Benchmark + Clean Panorama Finale
+            // CH 7 (2:04–2:28, 720 frames): Bright Midday Split View (EXACT 2:04–2:28 sync!)
             // -----------------------------------------------------------------
-            sims[0].ConfigureScenarioState(0.58f, 0.72f, 0.65f, 0.96f, 0.94f);
-            sims[1].ConfigureScenarioState(0.35f, 0.82f, 0.62f, 0.95f, 0.94f);
+            MarkChapter("Ch7_SplitView_Midday");
+            dnc?.SetWeatherMode(WeatherMode.Sunny, immediate: true);
+            dnc?.ResetClock(11.5f);
+            sims[0].ConfigureScenarioState(0.62f, 0.85f, 0.72f, 0.96f, 0.88f);
+            sims[1].ConfigureScenarioState(0.34f, 0.82f, 0.64f, 0.95f, 0.92f);
             sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.64f, 0.95f, 0.94f);
             foreach (PlantSimulation ps in sims) ps.GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            interaction?.SelectPlant(sims[0], focusCamera: false);
+            split?.EnableSplitView();
+            split?.SetSynchronizedTimeScale(12f);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(690, f =>
+            {
+                // Keep bright sunny midday (11:30 -> 13:00) throughout entire Split-View chapter!
+                dnc?.ResetClock(Mathf.Lerp(11.5f, 13.0f, f / 689f));
+                // Synchronized overwatering keeps BOTH sides saturated (M > 0.85):
+                // Left Proposed collapses from root-rot toxicity, Right Baseline stays lush H=1.00 Blooming!
+                if (f == 30 || f == 90 || f == 150 || f == 210 || f == 270 || f == 330 || f == 390 || f == 450 || f == 510 || f == 570)
+                {
+                    split?.ApplySynchronizedCare(CareTool.Water, "DemoSplit", 1.15f, playAudioFeedback: (f <= 390));
+                }
+                if (f == 180 || f == 360 || f == 540)
+                {
+                    split?.ApplySynchronizedCare(CareTool.Fertilize, "DemoSplit", 0.65f, playAudioFeedback: false);
+                }
+                // Keep neighboring Succulent & Orchid hydrated so left greenhouse bench stays vibrant
+                if (f % 30 == 0)
+                {
+                    if (sims[1].Moisture < 0.30f) sims[1].ApplyWater(0.55f);
+                    if (sims[2].Moisture < 0.58f) sims[2].ApplyWater(0.70f);
+                }
+            }); // 2:04–2:27 bright midday Split-View divergence: Left Proposed wilts/yellows, Right Baseline blooms green!
+            split?.SetSynchronizedTimeScale(1f);
+            split?.DisableSplitView();
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(30); // 2:27–2:28 clean single-view return
+
+            // -----------------------------------------------------------------
+            // CH 8 (2:28–2:40, 360 frames): JSON Save/Load + Blooming Panorama Finale
+            // -----------------------------------------------------------------
+            MarkChapter("Ch8_SaveLoad_Benchmark_Finale");
+            dnc?.SetWeatherMode(WeatherMode.Sunny, immediate: true);
+            dnc?.ResetClock(12.5f);
+            orbit?.SetMode(CameraViewMode.Overview);
+            sims[0].ConfigureScenarioState(0.58f, 0.82f, 0.66f, 0.96f, 0.95f);
+            sims[1].ConfigureScenarioState(0.35f, 0.82f, 0.64f, 0.95f, 0.94f);
+            sims[2].ConfigureScenarioState(0.64f, 0.58f, 0.64f, 0.96f, 0.95f);
+            foreach (PlantSimulation ps in sims) ps.GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            interaction?.SelectPlant(sims[0], focusCamera: false);
             ClickUi("BtnSave");
             hud?.RefreshUiNow();
-            yield return CaptureFrames(60);  // 2.0s Saved 3 plants
-            sims[0].ConfigureScenarioState(0.18f, 0.72f, 0.40f, 0.45f, 0.25f);
+            yield return CaptureFrames(60);  // 2:28–2:30 Saved 3 plants cleanly
+            sims[0].ConfigureScenarioState(0.18f, 0.78f, 0.40f, 0.45f, 0.22f);
             sims[0].GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
             hud?.RefreshUiNow();
-            yield return CaptureFrames(60);  // 2.0s perturbed state
+            yield return CaptureFrames(45);  // 2:30–2:31.5 visible perturbed Seedling state
             ClickUi("BtnLoad");
             hud?.RefreshUiNow();
-            yield return CaptureFrames(90);  // 3.0s restored cleanly from JSON!
-            if (runner != null && !runner.IsRunning)
-            {
-                runner.RunAllScenarios(new BenchmarkRunOptions { SuiteMode = BenchmarkSuiteMode.Scientific10, ExportResults = false, ExportTrajectories = false });
-                hud?.RefreshUiNow();
-            }
-            yield return CaptureFrames(90);  // 3.0s 30/30 PASS status visible in HUD
+            yield return CaptureFrames(90);  // 2:31.5–2:34.5 restored cleanly from JSON (qa_2m34s catches clean Overview + Loaded!)
             hud?.SetPanelsCollapsed(true, true);
-            yield return CaptureFrames(120); // 4.0s clean unobstructed 3-species blooming finale!
+            yield return CaptureFrames(165, f =>
+            {
+                if (orbit != null && mainCam != null)
+                {
+                    float yaw = Mathf.Lerp(-8f, 12f, f / 164f);
+                    orbit.Configure(mainCam, sims[1].transform, yaw, 21f, 3.85f);
+                }
+            }); // 2:34.5–2:40 bright blooming 3-species panorama finale!
+
+            // Unsubscribe & write demo_audio_events.json
+            if (audioMgr != null)
+                audioMgr.OnAudioClipTriggered -= RecordAudioEvent;
+
+            string eventsPath = Path.Combine(outDir ?? ".", "demo_audio_events.json");
+            StringBuilder evSb = new StringBuilder();
+            evSb.AppendLine("{");
+            evSb.AppendLine(string.Format(CultureInfo.InvariantCulture, "  \"fps\": {0}, \"totalFrames\": {1}, \"durationSec\": {2:F3},", fps, framesWritten, framesWritten / (float)fps));
+            evSb.AppendLine("  \"chapters\": [");
+            evSb.AppendLine(string.Join(",\n", chapterLogJson));
+            evSb.AppendLine("  ],");
+            evSb.AppendLine("  \"sfxEvents\": [");
+            evSb.AppendLine(string.Join(",\n", audioEventsJson));
+            evSb.AppendLine("  ],");
+            evSb.AppendLine("  \"ambienceCurve\": [");
+            evSb.AppendLine(string.Join(",\n", ambienceCurveJson));
+            evSb.AppendLine("  ]");
+            evSb.AppendLine("}");
+            File.WriteAllText(eventsPath, evSb.ToString(), new UTF8Encoding(false));
 
             // Close ffmpeg pipe cleanly
             Time.captureFramerate = 0;
@@ -1231,7 +1394,7 @@ namespace VirtualPlantCaretaker.Evaluation
                 Debug.LogWarning("[M5DemoRecord] ffmpeg finalize warning: " + ex.Message);
             }
             Destroy(readTex);
-            Debug.Log($"[M5DemoRecord] COMPLETE: wrote {framesWritten} frames ({framesWritten / (float)fps:F2}s) -> {demoOutputMp4Path}");
+            Debug.Log($"[M5DemoRecord] COMPLETE: wrote {framesWritten} frames ({framesWritten / (float)fps:F2}s), {audioEventsJson.Count} SFX events -> {demoOutputMp4Path}");
             Application.Quit(0);
         }
 
