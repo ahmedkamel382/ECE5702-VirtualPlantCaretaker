@@ -295,12 +295,12 @@ namespace VirtualPlantCaretaker.Evaluation
                     if (ft.cpuTimeFrameComplete != 0 && ft.cpuTimeFrameComplete != lastCapturedCpuFrameComplete)
                     {
                         lastCapturedCpuFrameComplete = ft.cpuTimeFrameComplete;
-                        if (ft.cpuFrameTime > 0.0 && !double.IsNaN(ft.cpuFrameTime) && !double.IsInfinity(ft.cpuFrameTime))
+                        if (ft.cpuFrameTime > 0.0 && ft.cpuFrameTime < 5000.0 && !double.IsNaN(ft.cpuFrameTime) && !double.IsInfinity(ft.cpuFrameTime))
                         {
                             cpuValid = true;
                             cpuMs = (float)ft.cpuFrameTime;
                         }
-                        if (ft.gpuFrameTime > 0.0 && !double.IsNaN(ft.gpuFrameTime) && !double.IsInfinity(ft.gpuFrameTime))
+                        if (ft.gpuFrameTime > 0.0 && ft.gpuFrameTime < 5000.0 && !double.IsNaN(ft.gpuFrameTime) && !double.IsInfinity(ft.gpuFrameTime))
                         {
                             gpuValid = true;
                             gpuMs = (float)ft.gpuFrameTime;

@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🌱 Virtual Plant Caretaker (`v1.0`)
+# 🌱 Virtual Plant Caretaker (`v1.0.1`)
 
 **An interactive 3D Functional–Structural Plant Model (FSPM) & procedural botanical simulation game built in Unity 6.7 LTS (`6000.7.0f1`), URP `17.7.0` Forward+, and C# for AASTMT ECE5702 — Multimedia & Virtual Reality (Topic 02).**
 
@@ -27,13 +27,14 @@ Nurture three 100% procedurally synthesized botanical species from Seedling to f
 
 ---
 
-## 🎮 Download & Play (`v1.0` — Windows x64)
+## 🎮 Download & Play (`v1.0.1` — Windows x64, Full HD `1920×1080`)
 
 No Unity Editor installation required to play!
 
-1. Open **[GitHub Releases → Latest (`v1.0`)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/releases/latest)** and download **`VirtualPlantCaretaker_v1.0_Win64.zip`**.
+1. Open **[GitHub Releases → Latest (`v1.0.1`)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/releases/latest)** and download **`VirtualPlantCaretaker_v1.0.1_Win64.zip`**.
 2. Extract the `.zip` archive to any local folder (optional: verify integrity with `SHA256SUMS.txt`).
-3. Double-click **`VirtualPlantCaretaker.exe`** to launch directly into the Main Menu, read **How to Play**, and click **Start New Garden**!
+3. Double-click **`VirtualPlantCaretaker.exe`** to launch directly into the crisp native `1920×1080` (4× MSAA) Main Menu, read **How to Play**, and click **Start New Garden**!
+4. The GitHub Release also includes the **4-page IEEE Paper (`Paper.pdf`)**, **12-slide Technical Deck (`Presentation.pptx`)**, and **2:40 Full HD Subtitled Gameplay Video (`Demo.mp4`)**.
 
 > **Minimum Specs:** Windows 10/11 (64-bit), DirectX 11 compatible GPU (tested at `>246 FPS` across 9 active procedural plants on integrated Intel Iris Xe Graphics), `1280×720` display or higher, audio output recommended for 3D spatial sound.
 
@@ -44,13 +45,13 @@ No Unity Editor installation required to play!
 - **Zero Downloaded Plant Models:** Every stem, lateral branch, arched leaf blade, fleshy volumetric succulent rosette, orchid labellum, and petal is synthesized dynamically in C# (`ProceduralPlantMesh.cs`) with parallel-transport quaternion tubes, golden-angle phyllotaxis ($137.508^\circ$), 3-level LOD, and a custom 4-pass URP 17.7 Forward+ HLSL wind/subsurface shader (`FoliageWindURP.shader`).
 - **Coupled ODE/RK4 Physiology & 6-State Hysteresis FSM:** Continuous 5-variable state vector $[M, L, N, H, G]^T$ with runtime **RK4 / Euler** switching, `1x / 10x / 60x` acceleration, `±0.03` health hysteresis, and atomic JSON **Save / Load**.
 - **Interactive Care, Environment & Spatial Audio:** 3D raycast care tools with procedural URP burst VFX, damped Overview/Close-Up orbit camera, 24-hour solar/lunar arc, `Sunny / PartlyCloudy / Overcast` weather, URP Forward+ Grow Lamp spotlight, PBR soil wetness darkening/gloss, soft bokeh dust motes, and equal-power day/night 3D spatial audio.
-- **Built-In Evaluation & Presentation Tools:** Live **Proposed vs. Baseline Split View** (`Camera.rect`), responsive collapsible HUD, isolated 30-scenario Scientific benchmarks, live FPS/P95 profiler, **Main Menu + How to Play + Settings + Credits**, and opt-in **`F9` Live Demo Captions**.
+- **Built-In Evaluation & Presentation Tools:** Live **Proposed vs. Baseline Split View** (`Camera.rect`), responsive collapsible HUD, isolated 30-scenario Scientific benchmarks, live FPS/P95 profiler, and a Full HD (`1920×1080`, 4× MSAA) **Main Menu + How to Play + Settings + Credits** overlay.
 
 | Species | Position | Visual Silhouette | Optimal Moisture ($M$) | Optimal Light ($L$) | Growth Style & Key Risk |
 | :--- | :---: | :--- | :---: | :---: | :--- |
-| **Sunburst Herb** | Left | Tall monopodial stem, phyllotactic branches, radiant radial flower crown | `0.45 – 0.75` | `0.55 – 0.90` | Fast balanced growth; wilts under drought (`M < 0.20`), recovers via watering & pruning |
-| **Desert Succulent** | Center | Compact fleshy 3D wedge rosette + tall yellow central bloom spire | `0.20 – 0.50` | `0.65 – 0.95` | Drought-tolerant; **high overwatering root-rot penalty** ($3.0\times$ decay when $M > 0.75$) |
-| **Shade Orchid** | Right | Basal strap leaves + arching inflorescence with bilateral lavender blossoms | `0.55 – 0.85` | `0.35 – 0.65` | Moisture-loving; **light scorch damage** if exposed to intense light ($L > 0.85$ for $> 6\,\text{s}$) |
+| **Sunburst Herb** | Left | Tall monopodial stem, phyllotactic branches, radiant radial flower crown | `0.35 – 0.75` | `0.35 – 0.95` | Fast balanced growth ($r_g=0.0105$); wilts under drought ($M < 0.18$), recovers via watering & pruning |
+| **Desert Succulent** | Center | Compact fleshy 3D wedge rosette + tall yellow central bloom spire | `0.12 – 0.55` | `0.55 – 1.00` | Drought-tolerant ($M_{\text{crit}}=0.06$); **high overwatering root-rot penalty** ($3.0\times$ decay when $M > 0.75$) |
+| **Shade Orchid** | Right | Basal strap leaves + arching inflorescence with bilateral lavender blossoms | `0.50 – 0.85` | `0.25 – 0.85` | Moisture-loving; **light scorch damage** ($1.2\times$ decay) if exposed to intense light ($L > 0.85$ for $> 6\,\text{s}$) |
 
 ---
 
@@ -64,7 +65,6 @@ No Unity Editor installation required to play!
 | **Right-Drag** or **`Q` / `E`** | Smoothly orbit camera yaw & pitch around the greenhouse |
 | **Mouse Scroll** | Smooth zoom in Overview & Close-Up modes |
 | **`Esc`** or HUD **`Menu`** | Open / close Main Menu (pauses all 3 plants cleanly; access Resume, New Garden, Load, How to Play, Settings, Credits) |
-| **`F9`** (`←` / `→` or `PgUp` / `PgDn`) | Toggle opt-in click-through **Live Demo Captions** and step through all 10 presentation cues |
 | **HUD Controls** | Whole-greenhouse `1x / 10x / 60x` & `Pause`, `Weather`, `Solver (RK4/Euler)`, `Cam (Overview/CloseUp)`, `Save / Load`, `Proposed / Baseline / Split View`, `Telemetry [-]/Controls [-]`, `Run Scientific 10`, `FPS Scaling` |
 
 ---
@@ -122,7 +122,8 @@ VirtualPlantCaretaker/
 │   ├── run_unity_ci.ps1              # Tier-2 local Unity 6000.7.0f1 batchmode CI runner
 │   └── build_release.ps1             # Local Windows x64 Release CD builder & verifier
 ├── Assets/CREDITS.md                 # Section 08 procedural provenance & asset credits
-├── Paper/                            # IEEE course paper workspace
+├── Paper/                            # 4-page IEEE two-column Paper.pdf, Paper.tex & builder
+├── Presentation.pptx                 # 12-slide 16:9 technical presentation deck
 ├── Results/
 │   ├── metrics.csv                   # Canonical 30-scenario (10 × 3 species) benchmark CSV
 │   ├── benchmark_summary.json        # Structured Proposed vs. Baseline JSON summary
@@ -130,11 +131,13 @@ VirtualPlantCaretaker/
 │   ├── integrated/                   # Post-merge scaling, RK4, raycast & camera framing data
 │   ├── historical_pre_integration/   # Archived pre-integration Phase 10.1–10.2 baselines
 │   ├── plots/                        # 12 paired PNG+PDF IEEE figures + FIGURE_INDEX.md
+│   ├── screenshots/                  # 6 Full HD 1920x1080 runtime evaluation screenshots
 │   ├── generate_plots.py             # Data-driven 300-DPI IEEE figure generator
 │   └── reproduce_all_figures.py      # One-command reproduction of all 12 IEEE figures
 ├── docs/
-│   ├── screenshots/                  # 4 showcase screenshots embedded in README.md
-│   ├── Demo_Video_Script_And_Captions.md  # Timed live demo script & matching .srt captions
+│   ├── screenshots/                  # 4 Full HD (1920x1080) showcase screenshots embedded in README.md
+│   ├── Demo_Video_Script_And_Captions.md  # External Demo.mp4 shot list & narration guide
+│   ├── Demo_Video_Captions.srt       # External SubRip (.srt) captions for Demo.mp4 video editing
 │   ├── PROJECT_EXECUTION_PLAN.md     # 5-member architecture, contracts & milestone log
 │   ├── TEAMMATE_AGENT_SETUP.md       # Universal AI-agent onboarding guide
 │   └── Member1_Report.md .. Member5_Report.md  # All 5 completed individual engineering reports
@@ -150,7 +153,7 @@ VirtualPlantCaretaker/
             ├── Interaction/          # Member 3: GardenInteractionController, CameraOrbit, CareFeedbackVFX
             ├── Environment/          # Member 4: DayNightCycle, SoilWetness, AudioManager, AtmosphereVFX
             ├── Evaluation/           # Member 5: Baseline, BenchmarkRunner, RuntimeProfiler, SplitView
-            ├── UI/                   # GardenHUD, MainMenuOverlay, DemoCaptionOverlay
+            ├── UI/                   # GardenHUD, MainMenuOverlay
             └── Editor/               # GardenSceneBuilder, ReleaseBuildTool
 ```
 
@@ -166,6 +169,7 @@ VirtualPlantCaretaker/
 | **Member 4** | **Hazem Taha** | `221006723` | [`@hazemt05`](https://github.com/hazemt05) | Day/Night URP Lighting, PBR Soil Wetness & 3D Spatial Audio — [Member4_Report.md](docs/Member4_Report.md) | Merged ✅ (PR #6) |
 | **Member 5** | **Bassel Adel** | `221004095` | [`@Basselad`](https://github.com/Basselad) | Baseline Model, Split View, HUD, Benchmarks & 12 IEEE Plots — [Member5_Report.md](docs/Member5_Report.md) | Merged ✅ (PR #4) |
 
+- **Deliverables:** [IEEE Paper (Paper/Paper.pdf)](Paper/Paper.pdf) · [Technical Slides (Presentation.pptx)](Presentation.pptx) · [Live Gameplay Video & Release Assets (`v1.0.1`)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/releases/latest)
 - **Asset Provenance & Credits:** See [Assets/CREDITS.md](Assets/CREDITS.md) (100% procedural botanical geometry, shaders, VFX, PBR textures, and synthesized audio).
-- **Demo Script & Subtitles:** See [docs/Demo_Video_Script_And_Captions.md](docs/Demo_Video_Script_And_Captions.md).
+- **Demo Script & External `.srt` Subtitles:** See [docs/Demo_Video_Script_And_Captions.md](docs/Demo_Video_Script_And_Captions.md) and [docs/Demo_Video_Captions.srt](docs/Demo_Video_Captions.srt).
 - **Academic Scope Disclaimer:** *Virtual Plant Caretaker* is developed strictly as an interactive multimedia graphics, virtual reality, and simulation engineering project for AASTMT ECE5702. Zero clinical, medical, or therapeutic stress-reduction claims are made.

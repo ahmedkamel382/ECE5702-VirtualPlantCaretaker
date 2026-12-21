@@ -1,0 +1,84 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{url}
+
+\begin{document}
+
+\title{Virtual Plant Caretaker: A Real-Time Procedural Functional--Structural Botanical Simulation in Unity 6.7 LTS}
+
+\author{
+\IEEEauthorblockN{Roaa Ahmed Omran (221005006), Ahmed Khalid (231005397), Omar Abdel Nasser (221006892),\\
+Hazem Taha (221006723), and Bassel Adel (221004095)}
+\IEEEauthorblockA{Department of Electronics \& Communications Engineering (ECE5702 --- Multimedia \& Virtual Reality)\\
+Arab Academy for Science, Technology \& Maritime Transport (AASTMT), Egypt}
+}
+
+\maketitle
+
+\begin{abstract}
+Interactive botanical simulations frequently rely on pre-authored static 3D meshes and ad-hoc timers that cannot represent coupled physiological dynamics or continuous morphological adaptation. This paper presents \emph{Virtual Plant Caretaker}, a real-time 3D Functional--Structural Plant Model (FSPM) built in Unity 6.7 LTS (6000.7.0f1) with the Universal Render Pipeline (URP 17.7.0 Forward+). Every botanical mesh, foliage shader, particle texture, soil surface, and 44.1~kHz spatial audio cue is procedurally generated in C\# and HLSL with zero downloaded plant models. A five-variable coupled ordinary differential equation (ODE) solver (RK4 and Forward Euler) with a six-state hysteresis finite-state machine drives three distinct species---Sunburst Herb, Desert Succulent, and Shade Orchid---whose stems, leaves, rosettes, and blossoms rebuild dynamically across three LOD tiers. Evaluation across 30 scientific scenarios (30/30 PASS), 12 solver comparisons (805$\times$--101,739$\times$ RK4 SSE reduction), 14 raycast cases (100\% accuracy, 0.0808~ms mean latency), and 18 standalone Windows DX11 scaling runs (147,488 focused frames; 253.76~FPS for 9 active plants) demonstrates high numerical fidelity and real-time interactivity.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Functional--Structural Plant Modeling (FSPM), procedural 3D geometry, Runge--Kutta ODE simulation, Unity URP Forward+, real-time interactive multimedia.
+\end{IEEEkeywords}
+
+\section{Introduction}
+Real-time botanical simulation bridges computational biology, procedural computer graphics, and interactive virtual environments. However, many educational and entertainment plant applications substitute biological dynamics with static imported meshes swapped at fixed wall-clock timers. Such asset-only pipelines fail to capture nonlinear interactions among soil moisture, photosynthetic irradiance, nutrient depletion, toxicity stress, and phototropic morphology.
+
+To address this gap, we developed \emph{Virtual Plant Caretaker} for AASTMT ECE5702 (Topic~02) as a five-member modular software system in Unity 6.7 LTS (\texttt{6000.7.0f1}) and URP 17.7.0 Forward+. Our objectives are fourfold: (1)~formulate and integrate a coupled five-variable physiological ODE system with hysteresis lifecycle transitions across three contrasting species; (2)~synthesize 100\% procedural multi-species 3D meshes and a custom URP Forward+ foliage wind shader without external plant models; (3)~provide responsive 3D raycast care mechanics, dynamic 24-hour lighting/weather, PBR soil wetness, and equal-power spatial 3D audio; and (4)~validate biological realism and real-time performance through controlled Proposed-vs.-Baseline split-viewport experiments and automated benchmarks.
+
+\textbf{Scope Disclaimer:} This work is strictly an interactive multimedia graphics and simulation engineering study. Consistent with course guidelines, no clinical, medical, or therapeutic stress-reduction claims are made.
+
+\section{Related Work}
+Foundational algorithmic botany was established by Prusinkiewicz and Lindenmayer through parametric L-systems linking rewriting grammars to branching topologies~\cite{prusinkiewicz1990}. Modern Functional--Structural Plant Models (FSPMs) couple physiological transport and carbon allocation with explicit 3D organ architecture~\cite{dejong2011}, yet full biophysical FSPMs typically execute offline rather than at interactive frame rates.
+
+In real-time graphics, twist-free tubular stem construction uses parallel-transport quaternion frames rather than singular Frenet--Serret frames~\cite{hanson1995}, while interactive foliage lighting combines vertex wind animation, view-dependent translucency, and clustered lighting in modern deferred/Forward+ pipelines~\cite{moller2018,unityurp2025}. Numerical integration of stiff or accelerated dynamical systems benefits substantially from fourth-order Runge--Kutta (RK4) sub-stepping over first-order Euler methods~\cite{butcher2016}. Our system unifies these principles inside a live, zero-external-model Unity 6.7 LTS interactive greenhouse.
+
+\section{System Architecture \& Methodology}
+The application is organized into five decoupled C\#/HLSL subsystems communicating strictly through read-only properties, events, and safe \texttt{MaterialPropertyBlock} contracts.
+
+\subsection{Coupled ODE/RK4 Physiology \& Hysteresis FSM (Member 1 --- Roaa Ahmed Omran, 221005006)}
+Each plant evolves $\mathbf{x}(t) = [M, L, N, H, G]^T$ with $M,L,N,H \in [0,1]$, $G \in [0, G_{\max}]$ ($G_{\max}=1.25$, $g=G/G_{\max}$), and linear band suitabilities $S_z(z)$ (margin $0.22$):
+\begin{align}
+\dot{L} &= k_{\mathrm{adapt}}(L_{\mathrm{target}} - L),\quad \dot{M} = -k_{\mathrm{evap}}(0.55 + 0.90L)(0.70 + 0.65g) \\
+\dot{N} &= -k_{\mathrm{cons}}(0.35 + 0.95S_M S_L H)(0.60 + 0.60g) - k_{\mathrm{leach}}\max(0, M - M_{\mathrm{over}}) \\
+\dot{H} &= r(\sigma)\,k_{\mathrm{heal}}\bar{S}(1.15 - H) - k_{\mathrm{decay}}\sigma,\quad r(\sigma) = \mathbb{I}(\sigma < 0.10) \\
+\dot{G} &= k_{\mathrm{grow}}\sqrt{\min(S_M,S_L,S_N)\cdot S_M S_L S_N}\,H\,(0.25 + 0.75(1-g))
+\end{align}
+Frames split $\Delta t$ into sub-steps capped at $h_{\max}=0.05$~s across RK4 (default) and Forward Euler at 1$\times$/10$\times$/60$\times$ speeds. A six-state hysteresis FSM (\texttt{Seedling}, \texttt{Vegetative} $\ge 0.22$, \texttt{Budding} $\ge 0.55$ [0.50 Orchid], \texttt{Blooming} $\ge 0.85$ [0.75 Orchid], \texttt{Wilting} $\le 0.42$, \texttt{Dormant} $\le 0.16$, hysteresis $\pm 0.03$) prevents chatter, and atomic JSON serialization (\texttt{PlantSaveSystem.cs}) persists full greenhouse state.
+
+\subsection{Procedural FSPM Geometry \& URP Forward+ Shader (Member 2 --- Ahmed Khalid, 231005397)}
+\texttt{ProceduralPlantMesh.cs} synthesizes \emph{Sunburst Herb}, \emph{Desert Succulent}, and \emph{Shade Orchid} across 3 submeshes (Stem, Leaves, Petals) with golden-angle ($137.508^\circ$) phyllotaxis, parallel-transport quaternion tubes~\cite{hanson1995}, phototropic bending, and 3 LOD tiers (64.5\%--85.8\% triangle reduction, $0.000000$ normal error). \texttt{FoliageWindURP.shader} provides four \texttt{Cull Back} URP 17.7 Forward+ passes with \texttt{\_CLUSTER\_LIGHT\_LOOP}, vertex wind sway, and subsurface translucency.
+
+\subsection{3D Raycast Care Tools, VFX \& Camera (Member 3 --- Omar Abdel Nasser, 221006892)}
+\texttt{GardenInteractionController.cs} performs New Input System screen-to-world raycasts across multi-plant colliders with stage guards (\texttt{InvalidStage}), cooldowns, and HUD occlusion (\texttt{PointerOverUI}). \texttt{CareFeedbackVFX.cs} and \texttt{CameraOrbitController.cs} deliver procedural particle bursts, diegetic rings, and damped Overview/Close-Up orbit framing.
+
+\subsection{Dynamic Environment, PBR Soil \& Spatial Audio (Member 4 --- Hazem Taha, 221006723)}
+\texttt{DayNightCycle.cs}, \texttt{SoilWetnessController.cs}, \texttt{GreenhouseAtmosphereVFX.cs}, and \texttt{GardenAudioManager.cs} simulate 24-hour solar/lunar lighting, three weather modes, a +0.58 Forward+ Grow Lamp spotlight, MPB-safe PBR soil darkening/gloss, soft circular dust motes, and 44.1~kHz equal-power spatial PCM audio.
+
+\subsection{Controlled Baseline, Split View, HUD \& Benchmarks (Member 5 --- Bassel Adel, 221004095)}
+\texttt{BaselinePlantModel.cs} and \texttt{SplitViewportController.cs} enable synchronized Lecture-6 \texttt{Camera.rect} ablation (Proposed Left vs.\ Baseline Right), paired with a responsive Full HD HUD (\texttt{GardenHUD.cs}, \texttt{MainMenuOverlay.cs}), \texttt{BenchmarkRunner.cs}, and \texttt{RuntimeProfiler.cs}.
+
+\section{Experimental Evaluation \& Results}
+All metrics were verified directly in Unity 6000.7.0f1 (Tables~I--IV, Figs.~1--4) with 12 reproducible IEEE plots (\texttt{Results/reproduce\_all\_figures.py}). The Scientific 10 suite achieved 30/30 PASS (6/6 SHA-256 matched schedules): under matched overwatering, the Proposed ODE collapses to \texttt{Dormant} ($H=0.000$, $G=0.161$--$0.185$) while Baseline falsely blooms ($H=1.000$, $G=0.888$--$0.941$). RK4 reduces aggregate SSE by 805$\times$--101,739$\times$ vs.\ Euler across 12 runs. Raycasting achieves 14/14 (100\%) accuracy at 0.0808~ms mean latency. Standalone Windows x64 DX11 scaling across 18 runs (147,488 focused frames) sustains 253.76~FPS at 9 plants (Auto-LOD, P95 = 5.24~ms) and 246.23~FPS at forced LOD0.
+
+\section{Limitations, Provenance \& AI Disclosure}
+Soil transport is lumped 0-D rather than 3-D Richards PDEs; leaf detail relies on vertex coloration/HLSL rather than scanned textures; hardware GPU timestamps are driver-dependent; and HMD VR deployment remains future work. All 3D geometry, shaders, textures, and audio are 100\% procedural (zero external plant models). AI coding assistants (Google Antigravity, Claude, ChatGPT) assisted transparently with C\#/HLSL scaffolding, Unity 6.7 API checks, CI/CD scripting, and editing; all equations, shaders, and benchmarks were independently verified in Unity 6000.7.0f1 by the authors.
+
+\section{Conclusion}
+\emph{Virtual Plant Caretaker} demonstrates that a 100\% procedural multi-species FSPM greenhouse with coupled RK4 physiology, URP Forward+ shading, spatial audio, and live Split-View ablation runs above 246~FPS for 9 plants on desktop DX11 hardware with 30/30 verified scientific scenarios.
+
+\begin{thebibliography}{6}
+\bibitem{prusinkiewicz1990} P. Prusinkiewicz and A. Lindenmayer, \emph{The Algorithmic Beauty of Plants}. New York, NY, USA: Springer-Verlag, 1990.
+\bibitem{dejong2011} T. M. DeJong, D. Da Silva, J. Vos, and A. J. Escobar-Guti\'errez, ``Using functional--structural plant models to study, understand and integrate plant development and ecophysiology,'' \emph{Annals of Botany}, vol. 108, no. 6, pp. 987--989, Nov. 2011.
+\bibitem{butcher2016} J. C. Butcher, \emph{Numerical Methods for Ordinary Differential Equations}, 3rd ed. Chichester, U.K.: Wiley, 2016.
+\bibitem{hanson1995} A. J. Hanson and H. Ma, ``Parallel transport approach to curve framing,'' Indiana Univ., Bloomington, IN, USA, Tech. Rep. TR425, 1995.
+\bibitem{moller2018} T. Akenine-M\"oller, E. Haines, and N. Hoffman, \emph{Real-Time Rendering}, 4th ed. Boca Raton, FL, USA: CRC Press, 2018.
+\bibitem{unityurp2025} Unity Technologies, ``Universal Render Pipeline (URP) 17.7 Forward+ Rendering Documentation --- Unity 6.7 LTS,'' 2025. [Online]. Available: \url{https://docs.unity3d.com/Packages/com.unity.render-pipelines.universal@17.7/manual/}
+\end{thebibliography}
+
+\end{document}

@@ -1,14 +1,20 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using Unity.Scripting.LifecycleManagement;
 using VirtualPlantCaretaker.Environment;
 using VirtualPlantCaretaker.Geometry;
 using VirtualPlantCaretaker.Simulation;
 using VirtualPlantCaretaker.UI;
+using Debug = UnityEngine.Debug;
 using Object = UnityEngine.Object;
 
 namespace VirtualPlantCaretaker.Evaluation
@@ -19,9 +25,12 @@ namespace VirtualPlantCaretaker.Evaluation
     /// Completely inert during normal user gameplay.
     /// Owned by Member 5 (Evaluation, Profiling, Split-Viewport &amp; UI).
     /// </summary>
-    public class StandaloneVerificationDriver : MonoBehaviour
+    [AutoStaticsCleanup]
+    public partial class StandaloneVerificationDriver : MonoBehaviour
     {
         private const string FlagName = "-m5AutoVerify";
+        private const string StartupShotFlag = "-m5StartupShot";
+        private const string DemoRecordFlag = "-m5DemoRecord";
         private static bool initialized;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -29,7 +38,9 @@ namespace VirtualPlantCaretaker.Evaluation
         {
             if (initialized) return;
             string outDir = ParseCliArg(FlagName);
-            if (string.IsNullOrWhiteSpace(outDir)) return;
+            string startupShotPath = ParseCliArg(StartupShotFlag);
+            string demoOutPath = ParseCliArg(DemoRecordFlag);
+            if (string.IsNullOrWhiteSpace(outDir) && string.IsNullOrWhiteSpace(startupShotPath) && string.IsNullOrWhiteSpace(demoOutPath)) return;
 
             initialized = true;
             GameObject go = new GameObject("__M5_StandaloneVerificationDriver__");
@@ -37,9 +48,13 @@ namespace VirtualPlantCaretaker.Evaluation
             DontDestroyOnLoad(go);
             StandaloneVerificationDriver drv = go.AddComponent<StandaloneVerificationDriver>();
             drv.outputRoot = outDir;
+            drv.startupShotPngPath = startupShotPath;
+            drv.demoOutputMp4Path = demoOutPath;
         }
 
         private string outputRoot;
+        private string startupShotPngPath;
+        private string demoOutputMp4Path;
 
         private static string ParseCliArg(string flag)
         {
@@ -147,6 +162,17 @@ namespace VirtualPlantCaretaker.Evaluation
 
         private IEnumerator Start()
         {
+            if (!string.IsNullOrWhiteSpace(demoOutputMp4Path))
+            {
+                yield return RunDemoVideoRecording();
+                yield break;
+            }
+            if (!string.IsNullOrWhiteSpace(startupShotPngPath) && string.IsNullOrWhiteSpace(outputRoot))
+            {
+                yield return RunStartupShotProbe();
+                yield break;
+            }
+
             Directory.CreateDirectory(outputRoot);
             string shotDir = Path.Combine(outputRoot, "screenshots");
             Directory.CreateDirectory(shotDir);
@@ -901,6 +927,359 @@ namespace VirtualPlantCaretaker.Evaluation
             Debug.Log($"[M5StandaloneVerify] COMPLETE! Summary written to {sumPath} | coldStart={summary.coldStartPassed} m3={summary.m3InteractionSuitePassed} split={summary.splitView.cyclesPassed}/20 hud={summary.hudAuditPassed} perfRuns={summary.scalingRunsCompleted}");
 
             yield return new WaitForSecondsRealtime(0.5f);
+            Application.Quit(0);
+        }
+
+        private IEnumerator RunDemoVideoRecording()
+        {
+            const int fps = 30;
+            // Allow startup Full HD display switch & first 3D frame to settle cleanly
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return new WaitForEndOfFrame();
+
+            int w = Screen.width;
+            int h = Screen.height;
+            string outDir = Path.GetDirectoryName(demoOutputMp4Path);
+            if (!string.IsNullOrEmpty(outDir))
+                Directory.CreateDirectory(outDir);
+
+            Process ffmpeg = null;
+            Stream stdin = null;
+            Texture2D readTex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            Rect readRect = new Rect(0, 0, w, h);
+            Time.captureFramerate = fps;
+
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "ffmpeg",
+                    Arguments = $"-y -f rawvideo -pix_fmt rgba -s {w}x{h} -r {fps} -i - -vf vflip -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p \"{demoOutputMp4Path}\"",
+                    UseShellExecute = false,
+                    RedirectStandardInput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                ffmpeg = Process.Start(psi);
+                if (ffmpeg != null)
+                {
+                    ffmpeg.BeginErrorReadLine();
+                    stdin = ffmpeg.StandardInput.BaseStream;
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[M5DemoRecord] Failed to start ffmpeg: " + ex.Message);
+                Application.Quit(1);
+                yield break;
+            }
+
+            int framesWritten = 0;
+            IEnumerator CaptureFrames(int count, Action<int> perFrameAction = null)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    perFrameAction?.Invoke(i);
+                    yield return new WaitForEndOfFrame();
+                    if (stdin != null && Screen.width == w && Screen.height == h)
+                    {
+                        readTex.ReadPixels(readRect, 0, 0, false);
+                        byte[] raw = readTex.GetRawTextureData();
+                        stdin.Write(raw, 0, raw.Length);
+                        framesWritten++;
+                    }
+                }
+            }
+
+            void ClickUi(string btnName)
+            {
+                GameObject go = GameObject.Find(btnName);
+                if (go == null || EventSystem.current == null) return;
+                var ped = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+                ExecuteEvents.Execute(go, ped, ExecuteEvents.pointerClickHandler);
+            }
+
+            MainMenuOverlay menu = MainMenuOverlay.Instance;
+            GardenHUD hud = FindAnyObjectByType<GardenHUD>();
+            GardenInteractionController interaction = FindAnyObjectByType<GardenInteractionController>();
+            CameraOrbitController orbit = FindAnyObjectByType<CameraOrbitController>();
+            DayNightCycle dnc = FindAnyObjectByType<DayNightCycle>();
+            SplitViewportController split = FindAnyObjectByType<SplitViewportController>();
+            BenchmarkRunner runner = FindAnyObjectByType<BenchmarkRunner>();
+            PlantSimulation[] sims = FindObjectsByType<PlantSimulation>();
+            Array.Sort(sims, (a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
+
+            // -----------------------------------------------------------------
+            // CH 1 (0:00–0:18, 540 frames): Main Menu -> How to Play -> Start New Garden
+            // -----------------------------------------------------------------
+            yield return CaptureFrames(240); // 8.0s orbiting greenhouse behind Main Menu
+            ClickUi("BtnMenuHowToPlay");
+            yield return CaptureFrames(150); // 5.0s How to Play panel
+            ClickUi("BtnBackFromHowToPlay");
+            yield return CaptureFrames(60);  // 2.0s back on Title
+            ClickUi("BtnMenuStartNew");
+            yield return CaptureFrames(90);  // 3.0s crisp Cold-Start Overview
+
+            // -----------------------------------------------------------------
+            // CH 2 (0:18–0:36, 540 frames): 3 Procedural Species & Close-Up Orbit
+            // -----------------------------------------------------------------
+            // Grow to lively Vegetative/Budding silhouettes so species differences pop visually
+            sims[0].ConfigureScenarioState(0.55f, 0.72f, 0.62f, 0.94f, 0.62f);
+            sims[1].ConfigureScenarioState(0.32f, 0.80f, 0.58f, 0.94f, 0.65f);
+            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.62f, 0.94f, 0.78f);
+            foreach (PlantSimulation ps in sims) ps.GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            interaction?.SelectPlant(sims[0], focusCamera: false);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(90);  // 3.0s Sunburst Herb selected
+            interaction?.SelectPlant(sims[1], focusCamera: false);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(90);  // 3.0s Desert Succulent selected
+            interaction?.SelectPlant(sims[2], focusCamera: true);
+            orbit?.SetMode(CameraViewMode.CloseUp);
+            hud?.RefreshUiNow();
+            Camera mainCam = Camera.main;
+            yield return CaptureFrames(270, f =>
+            {
+                if (orbit != null && mainCam != null)
+                {
+                    float yaw = -25f + (f / 270f) * 75f;
+                    orbit.Configure(mainCam, sims[2].transform, yaw, 19f, 2.05f);
+                }
+            }); // 9.0s smooth Close-Up orbit around Shade Orchid
+            if (orbit != null && mainCam != null)
+            {
+                orbit.Configure(mainCam, sims[1].transform, 0f, 18f, 2.55f);
+                orbit.SetMode(CameraViewMode.Overview);
+                orbit.SnapImmediate();
+            }
+            yield return CaptureFrames(90); // 3.0s back in Overview
+
+            // -----------------------------------------------------------------
+            // CH 3 (0:36–0:58, 660 frames): Water + Soil Wetness, Fertilize, Seedling Prune Guard
+            // -----------------------------------------------------------------
+            sims[0].ConfigureScenarioState(0.24f, 0.72f, 0.58f, 0.92f, 0.68f);
+            interaction?.SelectPlant(sims[0], focusCamera: false);
+            interaction?.SelectTool(CareTool.Water);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(60); // 2.0s dry soil contrast
+            interaction?.PerformToolAction(CareTool.Water);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(180); // 6.0s water droplet VFX + soil darkening/gloss
+
+            interaction?.SelectPlant(sims[1], focusCamera: false);
+            interaction?.SelectTool(CareTool.Fertilize);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(45);
+            interaction?.PerformToolAction(CareTool.Fertilize);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(165); // 5.5s golden sparkle burst VFX
+
+            // Seedling Prune stage guard demonstration
+            sims[2].ConfigureScenarioState(0.60f, 0.58f, 0.60f, 0.90f, 0.08f);
+            sims[2].GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            interaction?.SelectPlant(sims[2], focusCamera: false);
+            interaction?.SelectTool(CareTool.Prune);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(45);
+            interaction?.PerformToolAction(CareTool.Prune); // Rejected: InvalidStage!
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(165); // 5.5s visible rejection message on bottom status bar
+
+            // -----------------------------------------------------------------
+            // CH 4 (0:58–1:18, 600 frames): Weather, 24h Night Cycle & Forward+ Grow Lamp
+            // -----------------------------------------------------------------
+            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.62f, 0.95f, 0.92f);
+            sims[2].GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            dnc?.SetWeatherMode(WeatherMode.PartlyCloudy, immediate: false);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(120); // 4.0s PartlyCloudy transition
+            dnc?.SetWeatherMode(WeatherMode.Overcast, immediate: false);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(180, f =>
+            {
+                float hr = Mathf.Lerp(10.5f, 23.8f, f / 179f);
+                dnc?.ResetClock(hr);
+            }); // 6.0s sunset -> midnight Overcast
+            dnc?.ResetClock(0.2f);
+            yield return CaptureFrames(60); // 2.0s dark midnight contrast
+            dnc?.SetGrowLamp(true);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(240); // 8.0s warm magenta Forward+ Grow Lamp + soft bokeh dust motes
+
+            // -----------------------------------------------------------------
+            // CH 5 (1:18–1:42, 720 frames): 60x Growth, RK4 Solver & Mature Prune
+            // -----------------------------------------------------------------
+            dnc?.SetGrowLamp(false);
+            dnc?.SetWeatherMode(WeatherMode.Sunny, immediate: true);
+            dnc?.ResetClock(10.0f);
+            foreach (PlantSimulation ps in sims)
+            {
+                ps.SetIntegrationMethod(IntegrationMethod.RK4);
+                ps.ResetSimulation(true);
+                ps.SetTimeScale(60f);
+                ps.SetPaused(false);
+            }
+            interaction?.SelectPlant(sims[0], focusCamera: false);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(510, f =>
+            {
+                // Periodic optimal care during 60x growth so all 3 species reach full Blooming!
+                if (f > 0 && f % 65 == 0)
+                {
+                    if (sims[0].Moisture < 0.60f) sims[0].ApplyWater(1f);
+                    if (sims[1].Moisture < 0.36f) sims[1].ApplyWater(0.8f);
+                    if (sims[2].Moisture < 0.68f) sims[2].ApplyWater(1f);
+                }
+                if (f > 0 && f % 130 == 0)
+                {
+                    foreach (PlantSimulation ps in sims)
+                        if (ps.Nutrients < 0.62f) ps.ApplyFertilizer(0.8f);
+                }
+            }); // 17.0s live 60x RK4 growth from Seedling -> Vegetative -> Budding -> Blooming!
+            foreach (PlantSimulation ps in sims) ps.SetTimeScale(1f);
+            // Mature Prune succeeds with leaf burst & health boost
+            sims[0].ConfigureScenarioState(0.62f, 0.72f, 0.65f, 0.80f, 0.96f);
+            sims[0].GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            interaction?.SelectTool(CareTool.Prune);
+            interaction?.PerformToolAction(CareTool.Prune);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(210); // 7.0s blooming canopy + mature prune confirmation
+
+            // -----------------------------------------------------------------
+            // CH 6 (1:42–2:04, 660 frames): Biological Stress Contrast (Root-Rot + Drought Wilting)
+            // -----------------------------------------------------------------
+            sims[0].ConfigureScenarioState(0.58f, 0.72f, 0.65f, 0.96f, 0.94f);
+            sims[1].ConfigureScenarioState(0.35f, 0.82f, 0.62f, 0.95f, 0.92f);
+            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.64f, 0.95f, 0.94f);
+            foreach (PlantSimulation ps in sims) ps.GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            interaction?.SelectPlant(sims[1], focusCamera: false);
+            interaction?.SelectTool(CareTool.Water);
+            yield return CaptureFrames(60);
+            // Overwater Succulent + run 60x to trigger visible root-rot & Herb drought wilting
+            sims[0].ConfigureScenarioState(0.10f, 0.75f, 0.58f, 0.52f, 0.88f);
+            sims[1].ApplyWater(1.5f);
+            sims[1].ApplyWater(1.5f);
+            sims[1].ApplyWater(1.5f);
+            foreach (PlantSimulation ps in sims) ps.SetTimeScale(60f);
+            yield return CaptureFrames(360, f =>
+            {
+                if (f % 45 == 0 && sims[1].Moisture < 0.96f) sims[1].ApplyWater(1.0f);
+            }); // 12.0s real-time root-rot & wilting progression
+            foreach (PlantSimulation ps in sims) ps.SetTimeScale(1f);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(240); // 8.0s clear view of OVERWTR Succulent + Wilting Herb
+
+            // -----------------------------------------------------------------
+            // CH 7 (2:04–2:26, 660 frames): Lecture-6 Split-View Proposed vs. Baseline Divergence
+            // -----------------------------------------------------------------
+            sims[0].ConfigureScenarioState(0.58f, 0.72f, 0.65f, 0.95f, 0.55f);
+            sims[1].ConfigureScenarioState(0.35f, 0.82f, 0.62f, 0.95f, 0.92f);
+            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.64f, 0.95f, 0.92f);
+            foreach (PlantSimulation ps in sims) ps.GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            interaction?.SelectPlant(sims[0], focusCamera: false);
+            yield return CaptureFrames(30);
+            split?.EnableSplitView();
+            split?.SetSynchronizedTimeScale(60f);
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(570, f =>
+            {
+                if (f == 25 || f == 75 || f == 125 || f == 175 || f == 225 || f == 275 || f == 325 || f == 375)
+                {
+                    split?.ApplySynchronizedCare(CareTool.Water, "DemoSplit", 1.2f, playAudioFeedback: false);
+                }
+            }); // 19.0s live synchronized overwatering: Left Proposed degrades while Right Baseline keeps blooming!
+            split?.SetSynchronizedTimeScale(1f);
+            split?.DisableSplitView();
+            yield return CaptureFrames(60); // 2.0s clean return to Single-Viewport
+
+            // -----------------------------------------------------------------
+            // CH 8 (2:26–2:40, 420 frames): Save/Load + Isolated Benchmark + Clean Panorama Finale
+            // -----------------------------------------------------------------
+            sims[0].ConfigureScenarioState(0.58f, 0.72f, 0.65f, 0.96f, 0.94f);
+            sims[1].ConfigureScenarioState(0.35f, 0.82f, 0.62f, 0.95f, 0.94f);
+            sims[2].ConfigureScenarioState(0.62f, 0.58f, 0.64f, 0.95f, 0.94f);
+            foreach (PlantSimulation ps in sims) ps.GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            ClickUi("BtnSave");
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(60);  // 2.0s Saved 3 plants
+            sims[0].ConfigureScenarioState(0.18f, 0.72f, 0.40f, 0.45f, 0.25f);
+            sims[0].GetComponent<ProceduralPlantMesh>()?.RebuildMeshNow();
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(60);  // 2.0s perturbed state
+            ClickUi("BtnLoad");
+            hud?.RefreshUiNow();
+            yield return CaptureFrames(90);  // 3.0s restored cleanly from JSON!
+            if (runner != null && !runner.IsRunning)
+            {
+                runner.RunAllScenarios(new BenchmarkRunOptions { SuiteMode = BenchmarkSuiteMode.Scientific10, ExportResults = false, ExportTrajectories = false });
+                hud?.RefreshUiNow();
+            }
+            yield return CaptureFrames(90);  // 3.0s 30/30 PASS status visible in HUD
+            hud?.SetPanelsCollapsed(true, true);
+            yield return CaptureFrames(120); // 4.0s clean unobstructed 3-species blooming finale!
+
+            // Close ffmpeg pipe cleanly
+            Time.captureFramerate = 0;
+            try
+            {
+                stdin?.Flush();
+                stdin?.Close();
+                ffmpeg?.WaitForExit(30000);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[M5DemoRecord] ffmpeg finalize warning: " + ex.Message);
+            }
+            Destroy(readTex);
+            Debug.Log($"[M5DemoRecord] COMPLETE: wrote {framesWritten} frames ({framesWritten / (float)fps:F2}s) -> {demoOutputMp4Path}");
+            Application.Quit(0);
+        }
+
+        private IEnumerator RunStartupShotProbe()
+        {
+            yield return new WaitForSecondsRealtime(1.5f);
+            yield return new WaitForEndOfFrame();
+
+            string dir = Path.GetDirectoryName(startupShotPngPath);
+            if (!string.IsNullOrEmpty(dir))
+                Directory.CreateDirectory(dir);
+
+            Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
+            if (tex != null)
+            {
+                File.WriteAllBytes(startupShotPngPath, tex.EncodeToPNG());
+                Destroy(tex);
+            }
+
+            UniversalRenderPipelineAsset urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (urp == null) urp = QualitySettings.renderPipeline as UniversalRenderPipelineAsset;
+            string rpName = urp != null ? urp.name : "None";
+            float renderScale = urp != null ? urp.renderScale : -1f;
+            int msaa = urp != null ? urp.msaaSampleCount : -1;
+            int qIdx = QualitySettings.GetQualityLevel();
+            string qName = (qIdx >= 0 && qIdx < QualitySettings.names.Length) ? QualitySettings.names[qIdx] : qIdx.ToString();
+
+            string jsonPath = Path.ChangeExtension(startupShotPngPath, ".json");
+            string json = string.Format(
+                CultureInfo.InvariantCulture,
+                "{{\n  \"screenWidth\": {0},\n  \"screenHeight\": {1},\n  \"fullScreen\": {2},\n  \"fullScreenMode\": \"{3}\",\n  \"displaySystemWidth\": {4},\n  \"displaySystemHeight\": {5},\n  \"qualityLevel\": \"{6}\",\n  \"renderPipeline\": \"{7}\",\n  \"renderScale\": {8:F2},\n  \"msaaSampleCount\": {9},\n  \"globalTextureMipmapLimit\": {10},\n  \"anisotropicFiltering\": \"{11}\",\n  \"mainMenuOpen\": {12}\n}}\n",
+                Screen.width,
+                Screen.height,
+                Screen.fullScreen ? "true" : "false",
+                Screen.fullScreenMode,
+                Display.main != null ? Display.main.systemWidth : 0,
+                Display.main != null ? Display.main.systemHeight : 0,
+                qName,
+                rpName,
+                renderScale,
+                msaa,
+                QualitySettings.globalTextureMipmapLimit,
+                QualitySettings.anisotropicFiltering,
+                MainMenuOverlay.IsMenuOpen ? "true" : "false");
+            File.WriteAllText(jsonPath, json, new UTF8Encoding(false));
+            Debug.Log($"[M5StartupShot] Captured {startupShotPngPath} ({Screen.width}x{Screen.height}, RP={rpName}, scale={renderScale:F2}, MSAA={msaa}x, menuOpen={MainMenuOverlay.IsMenuOpen})");
+
+            yield return new WaitForSecondsRealtime(0.25f);
             Application.Quit(0);
         }
 

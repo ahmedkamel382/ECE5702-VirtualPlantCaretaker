@@ -31,6 +31,7 @@ UNITY_ASSETS = REPO_ROOT / "Unity_Project" / "Assets"
 
 BANNED_PREFIXES = (
     "Builds/",
+    "Deliverables_Package/",
     "Library/",
     "Temp/",
     "Obj/",

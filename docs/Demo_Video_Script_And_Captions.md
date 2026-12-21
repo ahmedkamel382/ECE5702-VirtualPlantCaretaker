@@ -1,23 +1,23 @@
-# Virtual Plant Caretaker — Live Demo Script & Timed Captions (`Demo.mp4`)
+# Virtual Plant Caretaker — Live Demo Script & External Captions (`Demo.mp4`)
 
-> **In-Game Live Captions:** Press **`F9`** anytime inside Unity Play Mode or `VirtualPlantCaretaker.exe` to toggle the click-through bottom subtitle bar (`DemoCaptionOverlay.cs`). Use **`Right Arrow` / `PageDown`** (Next) and **`Left Arrow` / `PageUp`** (Previous) to step cleanly through all 10 cues during live recording or defense presentation.
+> **External Video Subtitles Only:** Subtitles are kept **strictly outside the game UI** so gameplay stays clean and uncluttered. Import [`docs/Demo_Video_Captions.srt`](Demo_Video_Captions.srt) directly into **CapCut, Adobe Premiere Pro, DaVinci Resolve, or VLC** when editing or presenting `Demo.mp4`.
 
 ---
 
-## Timed Recording Shot List (~3:00–3:30 min at 1080p / 720p 60 FPS)
+## Timed Recording Shot List (Exact `2:40` / `160.0 s` at Full HD `1920×1080` 30 FPS — Matches `Demo.mp4` & `Demo_Video_Captions.srt`)
 
-| Time | Caption Slide (`F9`) | On-Screen Action | Spoken Narration Cue |
-| :---: | :---: | :--- | :--- |
-| `0:00–0:18` | **01 / 10** | Launch game on Main Menu (`01_main_menu`), let sunlit greenhouse orbit gently; briefly open **How to Play** and **Credits**, then click **Start New Garden**. | *"Welcome to Virtual Plant Caretaker, built in Unity 6.7 LTS with URP Forward+. Every plant mesh, foliage shader, texture, and sound is 100% procedural."* |
-| `0:18–0:36` | **02 / 10** | Click across **Sunburst Herb**, **Desert Succulent**, and **Shade Orchid**; toggle `Cam: CloseUp` and right-drag orbit around Shade Orchid, then return to `Overview`. | *"Our greenhouse hosts three distinct botanical species generated live in C# using golden-angle phyllotaxis and quaternion-transported Bézier stems."* |
-| `0:36–0:54` | **03 / 10** | Press `1` (Water) and click Sunburst Herb; press `2` (Fertilize) and click Desert Succulent. Point out cyan droplet arc, golden sparkles, and PBR soil darkening/gloss. | *"Care tools use 3D inverse-projection raycasts, burst particle VFX, spatial 3D audio, and exponential-smoothed PBR soil wetness."* |
-| `0:54–1:08` | **04 / 10** | Press `3` (Prune) and click Seedling Shade Orchid to show `InvalidStage` rejection message on bottom status bar. | *"Biological validation and per-tool cooldowns prevent invalid actions — seedlings cannot be pruned until they reach the Vegetative stage."* |
-| `1:08–1:30` | **05 / 10** | Cycle `Weather`: `Sunny -> PartlyCloudy -> Overcast`; let night fall (or jump to night) and toggle `4: Lamp (ON)` to showcase the warm magenta Forward+ spotlight & soft bokeh dust motes. | *"A 24-hour solar arc, weather attenuation, equal-power day/night audio crossfade, and our URP Forward+ Grow Lamp dynamically drive photosynthetic light exposure."* |
-| `1:30–1:54` | **06 / 10** | Click `Solver: RK4 -> Euler -> RK4`, click `60x` (whole greenhouse accelerates together), apply water/fertilizer as all 3 species visibly grow into full **Blooming** maturity; prune mature Herb. | *"Sub-stepped RK4 and Euler solvers maintain numerical stability up to 60x speed while meshes rebuild dynamically in under 2 milliseconds at LOD0."* |
-| `1:54–2:14` | **07 / 10** | Overwater Desert Succulent (root-rot + glossy dark soil), expose Shade Orchid to Sunny + Grow Lamp (light scorch), and show Herb drought wilting + rim-clear droop. | *"Species respond authentically to mistreatment: the Succulent suffers root-rot, the Orchid scorches under intense light, and the Herb wilts cleanly with hysteresis."* |
-| `2:14–2:36` | **08 / 10** | Click `Split View` (`Camera.rect` Left Proposed vs. Right Baseline), apply synchronized overwatering at `60x` so Left degrades while Right ignores toxicity and keeps thriving. | *"Lecture-6 Split View runs synchronized care on our regulated ODE versus an unregulated baseline, demonstrating biological divergence in real time."* |
-| `2:36–2:52` | **09 / 10** | Exit Split View, click `Save`, perturb the garden, press `Esc` → **Continue / Load Saved Garden** to restore exact state. | *"All three species, FSM transition logs, solver selection, and greenhouse clock serialize atomically to JSON."* |
-| `2:52–3:15` | **10 / 10** | Click `Telemetry [-]` & `Controls [-]` for full blooming panorama, then re-open HUD and click `Run Scientific 10` (`30/30 PASS` isolated) and show `Results/plots/` 12 IEEE figures. | *"Finally, our isolated 30-scenario benchmark, Euler-vs-RK4 study, 18-run DX11 scaling (>246 FPS at 9 plants), and 12 one-command IEEE figures verify the full system."* |
+| Time | Chapters | On-Screen Live Action (`VirtualPlantCaretaker.exe`) |
+| :---: | :---: | :--- |
+| `0:00–0:18` | **Ch. 1** | Main Menu over live orbiting 3D greenhouse → open **How to Play** → click **Start New Garden**. |
+| `0:18–0:36` | **Ch. 2** | Select **Sunburst Herb**, **Desert Succulent**, and **Shade Orchid**; toggle `Cam: CloseUp` and smoothly orbit Orchid, then return to `Overview`. |
+| `0:36–0:58` | **Ch. 3** | Apply **Water** (droplets + PBR soil darkening/gloss), **Fertilize** (golden sparkles), and attempt **Prune** on a Seedling (`InvalidStage` stage guard). |
+| `0:58–1:18` | **Ch. 4** | Cycle Weather (`PartlyCloudy -> Overcast`), advance to midnight with soft bokeh dust motes, and toggle **Grow Lamp ON** (URP Forward+ illumination). |
+| `1:18–1:42` | **Ch. 5** | Run **`60x` RK4** growth across all 6 FSM states into full Blooming maturity with live mesh rebuilds & `M(t)/H(t)` trend graph; apply mature **Prune**. |
+| `1:42–2:04` | **Ch. 6** | Trigger Desert Succulent overwatering root-rot (`OVERWTR`) and Sunburst Herb drought wilting droop cleanly clearing the terracotta rim. |
+| `2:04–2:26` | **Ch. 7** | Open Lecture-6 **Split View** (Left Proposed ODE vs. Right Baseline) under synchronized overwatering at `60x`, exposing biological divergence. |
+| `2:26–2:40` | **Ch. 8** | Click **Save**, perturb state, click **Load** to restore atomically; run isolated **Scientific 10** (`30/30 PASS`) and collapse HUD for blooming finale. |
+
+*(Full 16-cue timed subtitles are stored directly in [`docs/Demo_Video_Captions.srt`](Demo_Video_Captions.srt) and burned into `Demo.mp4`.)*
 
 ---
 

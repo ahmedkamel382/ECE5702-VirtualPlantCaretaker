@@ -80,8 +80,9 @@ ehthumbs.db
 Thumbs.db
 Desktop.ini
 
-# Standalone builds & Python bytecode caches
+# Standalone builds, local deliverables export & Python bytecode caches
 Builds/
+Deliverables_Package/
 *.exe
 __pycache__/
 *.pyc

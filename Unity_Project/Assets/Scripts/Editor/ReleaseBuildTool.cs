@@ -27,7 +27,7 @@ namespace VirtualPlantCaretaker.Editor
         /// - M3: InteractionPrefabBuilder.ValidatePrefabs (6/6)
         /// - M4: 4/4 environment prefabs (0 missing scripts, 0 error shaders)
         /// - M5: MainGarden.unity integrity (0 missing scripts, 0 error shaders, 1 AudioListener),
-        ///       MainMenuOverlay &amp; DemoCaptionOverlay bypass/types, Legacy 6/6, and Scientific 30/30.
+        ///       MainMenuOverlay bypass/types, Legacy 6/6, and Scientific 30/30.
         /// </summary>
         public static void VerifyM3M4M5Batch()
         {
@@ -81,7 +81,7 @@ namespace VirtualPlantCaretaker.Editor
                     if (badShaders > 0) failures.Add($"M4 prefab {path} has {badShaders} error/pink shaders.");
                 }
 
-                // 3. M5 MainGarden.unity Integrity + MainMenuOverlay / DemoCaptionOverlay check
+                // 3. M5 MainGarden.unity Integrity + MainMenuOverlay check
                 var scene = EditorSceneManager.OpenScene(MainScenePath, OpenSceneMode.Single);
                 if (!scene.IsValid())
                 {
@@ -209,6 +209,14 @@ namespace VirtualPlantCaretaker.Editor
                     chosenBackend = ScriptingImplementation.Mono2x;
                     Debug.LogWarning("[ReleaseBuildTool] Windows IL2CPP playback engine not installed; building StandaloneWindows64 with Mono scripting backend.");
                 }
+
+                // Enforce crisp Full HD (1920x1080) Borderless Fullscreen + resizable 16:9 window defaults
+                PlayerSettings.defaultScreenWidth = 1920;
+                PlayerSettings.defaultScreenHeight = 1080;
+                PlayerSettings.defaultIsNativeResolution = true;
+                PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+                PlayerSettings.resizableWindow = true;
+                PlayerSettings.allowFullscreenSwitch = true;
 
                 BuildPlayerOptions options = new BuildPlayerOptions
                 {

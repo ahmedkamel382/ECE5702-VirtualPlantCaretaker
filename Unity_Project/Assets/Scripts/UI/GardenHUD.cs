@@ -1147,7 +1147,18 @@ namespace VirtualPlantCaretaker.UI
         {
             if (canvasRootObj != null) return;
 
-            uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (!Application.isBatchMode)
+            {
+                try
+                {
+                    uiFont = Font.CreateDynamicFontFromOSFont(new[] { "Segoe UI", "Calibri", "Arial" }, 14);
+                }
+                catch
+                {
+                    uiFont = null;
+                }
+            }
+            if (uiFont == null) uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             if (uiFont == null) uiFont = Resources.GetBuiltinResource<Font>("Arial.ttf");
 
             EnsureEventSystem();
@@ -1164,6 +1175,7 @@ namespace VirtualPlantCaretaker.UI
             canvasScaler.referenceResolution = new Vector2(1366f, 768f);
             canvasScaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             canvasScaler.matchWidthOrHeight = 0.5f;
+            canvasScaler.dynamicPixelsPerUnit = 2f;
 
             hudRaycaster = canvasRootObj.AddComponent<GraphicRaycaster>();
 
@@ -1411,7 +1423,7 @@ namespace VirtualPlantCaretaker.UI
             Transform rowSaveCam = CreateRow(content, 26f);
             (saveBtn, _, _) = CreateButton("BtnSave", rowSaveCam, "Save", Hex(0x1D, 0x47, 0x3B), 0f, 26f, () =>
             {
-                PlantSimulation[] all = FindObjectsByType<PlantSimulation>();
+                PlantSimulation[] all = GetPersistentScenePlants();
                 float hr = dayNightCycle != null ? dayNightCycle.HourOfDay : 9.5f;
                 bool ok = PlantSaveSystem.Save(all, hr);
                 SetLocalStatus(ok ? $"Saved {all.Length} plant(s) at {hr:F1}h." : "Save failed.");
@@ -1419,7 +1431,7 @@ namespace VirtualPlantCaretaker.UI
             }, flex: true);
             (loadBtn, _, _) = CreateButton("BtnLoad", rowSaveCam, "Load", Hex(0x1D, 0x47, 0x3B), 0f, 26f, () =>
             {
-                PlantSimulation[] all = FindObjectsByType<PlantSimulation>();
+                PlantSimulation[] all = GetPersistentScenePlants();
                 if (PlantSaveSystem.TryLoad(all, out float savedHr))
                 {
                     dayNightCycle?.ResetClock(savedHr);
@@ -1950,6 +1962,23 @@ namespace VirtualPlantCaretaker.UI
                 case PlantState.Dormant: return Hex(0xE3, 0x61, 0x61);
                 default: return Hex(0x1D, 0x47, 0x3B);
             }
+        }
+
+        private PlantSimulation[] GetPersistentScenePlants()
+        {
+            PlantSimulation[] all = FindObjectsByType<PlantSimulation>();
+            PlantSimulation splitBaseline = splitViewportController != null ? splitViewportController.BaselineSimulation : null;
+            List<PlantSimulation> list = new List<PlantSimulation>(all.Length);
+            for (int i = 0; i < all.Length; i++)
+            {
+                PlantSimulation ps = all[i];
+                if (ps == null || (ps.gameObject.hideFlags & HideFlags.HideAndDontSave) != 0)
+                    continue;
+                if (splitBaseline != null && ps == splitBaseline)
+                    continue;
+                list.Add(ps);
+            }
+            return list.ToArray();
         }
 
         private void ResolveReferences()

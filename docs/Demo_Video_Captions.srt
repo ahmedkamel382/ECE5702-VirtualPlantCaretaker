@@ -1,0 +1,79 @@
+1
+00:00:00,500 --> 00:00:08,500
+Virtual Plant Caretaker: an interactive 3D botanical
+simulation built in Unity 6.7 LTS with URP Forward+.
+
+2
+00:00:09,000 --> 00:00:17,500
+Start a new garden, load saved progress, or review
+controls and species profiles from the Main Menu.
+
+3
+00:00:18,500 --> 00:00:26,500
+All three plants are 100% procedurally generated in C#
+with zero downloaded plant 3D models.
+
+4
+00:00:27,000 --> 00:00:35,500
+Each species has unique morphology, optimal bands,
+and smooth damped Overview and Close-Up camera framing.
+
+5
+00:00:36,500 --> 00:00:46,500
+Use 3D raycast care tools: Water triggers droplets
+and darkens PBR soil; Fertilize boosts nutrients.
+
+6
+00:00:47,500 --> 00:00:57,500
+Biological stage rules and cooldowns protect Seedlings—
+pruning is blocked until the plant reaches Vegetative.
+
+7
+00:00:58,500 --> 00:01:08,000
+A 24-hour solar arc and weather system dynamically
+drive sunlight, shadows, wind sway, and dust motes.
+
+8
+00:01:08,500 --> 00:01:17,500
+Toggle the overhead URP Forward+ Grow Lamp to add
++0.58 photosynthetic light at night or under Overcast skies.
+
+9
+00:01:18,500 --> 00:01:32,000
+At 60x speed, our sub-stepped RK4 physiology solver
+grows stems, leaves, and blooms across six FSM states.
+
+10
+00:01:32,500 --> 00:01:41,500
+Procedural meshes rebuild live in under 2 milliseconds,
+and mature plants can now be pruned for +0.12 health.
+
+11
+00:01:42,500 --> 00:01:53,000
+Species respond realistically to poor care: overwatering
+causes 3x root-rot toxicity in the Desert Succulent.
+
+12
+00:01:53,500 --> 00:02:03,500
+Drought triggers wilting droop and chlorosis yellowing
+while keeping foliage cleanly clear of the terracotta rim.
+
+13
+00:02:04,500 --> 00:02:15,500
+Split-View compares our Proposed ODE model (Left) against
+an unregulated Baseline (Right) under identical care.
+
+14
+00:02:16,000 --> 00:02:25,500
+Under synchronized overwatering, only the Proposed model
+captures root-rot collapse while Baseline falsely blooms.
+
+15
+00:02:26,500 --> 00:02:33,000
+Garden state saves and reloads atomically to JSON—
+preserving all three species, FSM logs, and clock time.
+
+16
+00:02:33,500 --> 00:02:39,800
+Built-in benchmarks verify 30/30 scientific tests without
+disturbing your live greenhouse—running >246 FPS at 9 plants.
