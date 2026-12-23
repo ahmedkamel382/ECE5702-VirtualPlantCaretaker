@@ -8,7 +8,7 @@ namespace VirtualPlantCaretaker.Environment.Editor
     /// Editor utility that generates 100% original procedural PBR textures, URP Lit materials,
     /// and reusable Environment prefabs under Assets/Prefabs/Environment/ without editing
     /// Assets/Scenes/MainGarden.unity directly.
-    /// Owned by Member 4 (Dynamic Environment, Day/Night URP Lighting, Soil Wetness &amp; 3D Spatial Audio).
+    /// Dynamic Environment, Day/Night URP Lighting, Soil Wetness &amp; 3D Spatial Audio.
     /// </summary>
     public static class EnvironmentPrefabGenerator
     {
@@ -17,14 +17,14 @@ namespace VirtualPlantCaretaker.Environment.Editor
         private const string MaterialsRoot = "Assets/Prefabs/Environment/Materials";
         private const int TextureSize = 256;
 
-        [MenuItem("Tools/Virtual Plant Caretaker/Member 4/Generate Environment Prefabs & PBR Assets")]
+        [MenuItem("Tools/Virtual Plant Caretaker/Environment/Generate Environment Prefabs & PBR Assets")]
         public static void GenerateAllAssetsMenu()
         {
             GenerateAllAssets();
         }
 
         /// <summary>
-        /// Batchmode entry point invoked via -executeMethod to build Member 4 prefabs cleanly.
+        /// Batchmode entry point invoked via -executeMethod to build Environment prefabs cleanly.
         /// </summary>
         public static void GenerateAllAssetsBatch()
         {
@@ -60,7 +60,7 @@ namespace VirtualPlantCaretaker.Environment.Editor
 
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("[EnvironmentPrefabGenerator] Generated Member 4 procedural PBR textures, URP materials, and 4 environment prefabs under Assets/Prefabs/Environment/.");
+            Debug.Log("[EnvironmentPrefabGenerator] Generated procedural PBR textures, URP materials, and 4 environment prefabs under Assets/Prefabs/Environment/.");
         }
 
         private static GameObject BuildGreenhouseBenchPrefab(Material woodMat, Material stoneMat)

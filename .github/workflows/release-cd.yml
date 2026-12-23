@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag name (e.g. v1.0)"
+        description: "Release tag name (e.g. v1.0.2)"
         required: true
-        default: "v1.0"
+        default: "v1.0.2"
 
 permissions:
   contents: write
@@ -29,11 +29,13 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run Tier-1 CI Guardrails (A–H)
-        run: python Tools/ci_guardrails.py
+      - name: Install Python Verification & Plotting Dependencies
+        run: pip install pypdf -r Results/requirements.txt
 
-      - name: Install Python Plotting Dependencies
-        run: pip install -r Results/requirements.txt
+      - name: Run Tier-1 CI Guardrails (A–I) & Verify Paper.pdf
+        run: |
+          python Tools/ci_guardrails.py
+          python -c "from pypdf import PdfReader; r = PdfReader('Paper/Paper.pdf'); n = len(r.pages); print('Paper.pdf pages:', n); assert 3 <= n <= 4"
 
       - name: Independently Regenerate & Verify All 12 IEEE Figures
         run: |
@@ -67,28 +69,30 @@ jobs:
         run: |
           ARCHIVE="dist/VirtualPlantCaretaker_${TAG_NAME}_FiguresAndResults.zip"
           NOTES_FILE="dist/release_notes.md"
-          cat << 'EOF' > "${NOTES_FILE}"
-          # Virtual Plant Caretaker — Release
+          cat << EOF > "${NOTES_FILE}"
+          # Virtual Plant Caretaker — ${TAG_NAME}
 
-          **AASTMT ECE5702 — Multimedia & Virtual Reality (Topic 02)**
-          Built in **Unity 6.7 LTS (`6000.7.0f1`)**, **URP `17.7.0` Forward+**, and **C#** by our 5-student team (100% procedural botanical geometry, custom 4-pass URP Forward+ foliage wind shader, 3D raycast care mechanics, Day/Night + PBR soil wetness + 3D spatial audio, Split-View comparison, and scientific benchmarks).
+          **Department of Computer Engineering — AASTMT (ECE5702: Multimedia & Virtual Reality)**
+          Built in **Unity 6.7 LTS (\`6000.7.0f1\`)**, **URP \`17.7.0\` Forward+**, and **C#** with 100% procedural botanical geometry, a custom 4-pass URP Forward+ foliage wind shader, 3D raycast care mechanics, 24-hour lighting & PBR soil wetness, equal-power 44.1 kHz spatial audio, synchronized Split-View ablation, and automated scientific benchmarks.
 
           ### Downloads
-          - **`VirtualPlantCaretaker_<tag>_Win64.zip`** — Standalone Windows x64 playable game (unzip and run `VirtualPlantCaretaker.exe`, no Unity install required).
-          - **`VirtualPlantCaretaker_<tag>_FiguresAndResults.zip`** — All 12 CI-regenerated 300-DPI PNG + vector PDF IEEE figures and canonical evaluation datasets.
-          - **`SHA256SUMS.txt` / `SHA256SUMS_Figures.txt`** — SHA-256 integrity checksums.
+          - **\`VirtualPlantCaretaker_${TAG_NAME}_Win64.zip\`** — Standalone Full HD (\`1920×1080\`, \`4× MSAA\`) Windows x64 playable build (unzip and run \`VirtualPlantCaretaker.exe\`, no Unity install required).
+          - **\`Paper.pdf\`** — 4-page IEEE two-column conference manuscript.
+          - **\`Demo.mp4\`** — 2:40 Full HD (\`1920×1080\`, \`30 fps\`) live gameplay showcase with authentic spatial audio and subtitles.
+          - **\`VirtualPlantCaretaker_${TAG_NAME}_FiguresAndResults.zip\`** — All 12 CI-regenerated 300-DPI PNG + vector PDF IEEE figures and canonical evaluation datasets.
+          - **\`SHA256SUMS.txt\` / \`SHA256SUMS_Figures.txt\`** — SHA-256 integrity checksums.
 
-          ### Verified Highlights
-          - **Main Menu, How to Play, Settings, Credits & `F9` Live Demo Captions** over live orbiting 3D greenhouse.
-          - **Member 1 (Simulation):** `8/8 PASS` (`PlantSimulationSelfTest.RunBatch`), Euler & RK4 solvers, 3 species, hysteresis FSM, JSON Save/Load.
-          - **Member 2 (Procedural Geometry & Shader):** `54/54` geometry matrix PASS, 3 distinct botanical silhouettes, LOD0–LOD2, 4-pass URP Forward+ `FoliageWindURP.shader`.
-          - **Member 3 (Interaction):** `6/6` prefabs PASS, `14/14` raycast accuracy, damped orbit/focus camera, burst VFX & pot-rim rings.
-          - **Member 4 (Environment & Audio):** `4/4` prefabs clean, 24h Day/Night + weather + Forward+ Grow Lamp, PBR soil wetness, soft circular bokeh dust motes, equal-power 3D spatial audio.
-          - **Member 5 (Evaluation, UI & Plots):** Legacy `6/6` PASS, Scientific `30/30` PASS, Euler vs. RK4 `12` rows, standalone DX11 `18/18` scaling (`>246 FPS` at 9 plants across `147,488` frames), and `12/12` reproducible IEEE figures.
+          ### Verified Subsystem Highlights
+          - **Full HD Main Menu, How to Play, Settings & Credits** over live orbiting 3D greenhouse (\`1920×1080\`, \`PC_RPAsset\`, \`4× MSAA\`, crisp typography).
+          - **Physiology & ODE Engine:** \`8/8 PASS\` (\`PlantSimulationSelfTest.RunBatch\`), coupled RK4 & Euler solvers, 3 species profiles, 6-state hysteresis FSM, atomic JSON Save/Load.
+          - **Procedural FSPM Geometry & URP Shader:** \`54/54\` geometry matrix PASS, 3 distinct botanical silhouettes, LOD0–LOD2, 4-pass URP Forward+ \`FoliageWindURP.shader\`.
+          - **Interactive Care Mechanics & Camera:** \`6/6\` prefabs PASS, \`14/14\` (\`100%\`) raycast accuracy at \`0.081 ms\` mean latency, damped orbit/focus camera, procedural burst VFX & diegetic rings.
+          - **Dynamic Environment & Spatial Audio:** \`4/4\` prefabs clean, 24h solar/lunar arc + weather + Forward+ Grow Lamp, MPB-safe PBR soil wetness, soft bokeh dust motes, 44.1 kHz equal-power spatial audio.
+          - **Evaluation, Split-View & UI:** Legacy \`6/6\` PASS, Scientific \`30/30\` PASS, RK4 \`805×–101,739×\` SSE reduction, standalone DX11 \`18/18\` scaling (\`253.76 FPS\` at 9 plants across \`147,488\` frames), and \`12/12\` reproducible IEEE figures.
           EOF
           if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
             gh release edit "${TAG_NAME}" --title "Virtual Plant Caretaker ${TAG_NAME}" --notes-file "${NOTES_FILE}"
-            gh release upload "${TAG_NAME}" "${ARCHIVE}" dist/SHA256SUMS_Figures.txt --clobber
+            gh release upload "${TAG_NAME}" "${ARCHIVE}" dist/SHA256SUMS_Figures.txt Paper/Paper.pdf --clobber
           else
-            gh release create "${TAG_NAME}" "${ARCHIVE}" dist/SHA256SUMS_Figures.txt --title "Virtual Plant Caretaker ${TAG_NAME}" --notes-file "${NOTES_FILE}"
+            gh release create "${TAG_NAME}" "${ARCHIVE}" dist/SHA256SUMS_Figures.txt Paper/Paper.pdf --title "Virtual Plant Caretaker ${TAG_NAME}" --notes-file "${NOTES_FILE}"
           fi

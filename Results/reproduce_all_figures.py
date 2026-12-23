@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Portable 12-Figure Reproduction & Verification Script (Results/).
-ECE5702 Virtual Plant Caretaker — Member 5 (Bassel Adel, 221004095, @Basselad).
+Virtual Plant Caretaker — Evaluation & Scientific Plotting Pipeline.
 
 Run directly from repository root or Results/:
     python Results/reproduce_all_figures.py

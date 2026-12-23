@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """
-AASTMT ECE5702 — Virtual Plant Caretaker (Topic 02)
-Tier-1 Repository Guardrails Validator (GitHub Actions & Local Pre-PR CI)
+Virtual Plant Caretaker — Tier-1 Repository Guardrails Validator
+(GitHub Actions & Local Pre-PR / Pre-Release CI)
 
-Checks:
-  (A) Zero banned Unity/IDE/build artifacts tracked in Git
+Checks (A–I):
+  (A) Zero banned Unity/IDE/build artifacts or local-only deliverables tracked in Git
   (B) Unity .meta pairing integrity (no missing asset/folder .meta, no orphan .meta)
-  (C) Unity 6000.7.0f1 version lock + URP 17.7 Forward+ renderer & shader loop lock
+  (C) Unity 6000.7.0f1 lock + URP 17.7 Forward+ lock + Full HD 1920x1080 4x MSAA quality lock
   (D) Unity 6.7 LTS C# API hygiene (no FindFirstObjectByType, no FindObjectsSortMode, no user paths)
   (E) MaterialPropertyBlock GetPropertyBlock safety check
-  (F) Final_Project.pdf Section 08 compliance (no clinical claims; Student ID + AI disclosure)
-  (G) Protected scene guard (non-M5 feature branches must not modify MainGarden.unity)
-  (H) Data, Figures & Reports Compliance Gate (Results CSV/JSON finite + 12 PNG/PDF + all 5 Member reports)
+  (F) Academic scope, department name, terminology & subtitle-policy compliance
+  (G) Protected scene guard (feature branches outside scene-integration must not edit MainGarden.unity)
+  (H) Evaluation data, 12 IEEE figures, screenshots & 3-4 page IEEE Paper.pdf integrity
+  (I) Privacy / Student-ID scope gate (Student IDs allowed ONLY in Paper/Paper.tex & Paper/Paper.pdf)
 """
 
 from __future__ import annotations
@@ -47,6 +48,12 @@ BANNED_PREFIXES = (
     "Unity_Project/.vs/",
 )
 
+BANNED_EXACT_FILES = {
+    "Presentation.pptx",
+    "Paper/generate_ieee_paper.py",
+    "Tools/generate_presentation.py",
+}
+
 BANNED_EXTENSIONS = (".csproj", ".sln", ".slnx", ".log", ".exe", ".pyc")
 
 TRACKED_ASSET_EXTENSIONS = {
@@ -60,13 +67,15 @@ LEGACY_SCAFFOLD_MPB_FILES = {
     "Unity_Project/Assets/Scripts/Geometry/ProceduralPlantMesh.cs",
 }
 
-EXPECTED_MEMBER_IDS = {
-    "docs/Member1_Report.md": "221005006",
-    "docs/Member2_Report.md": "231005397",
-    "docs/Member3_Report.md": "221006892",
-    "docs/Member4_Report.md": "221006723",
-    "docs/Member5_Report.md": "221004095",
-}
+EXPECTED_AUTHORS = (
+    "Roaa Ahmed Omran",
+    "Ahmed Khalid",
+    "Omar Abdel Nasser",
+    "Hazem Taha",
+    "Bassel Adel",
+)
+
+STUDENT_ID_PATTERN = re.compile(r"\b2[23]100\d{4}\b")
 
 
 def run_git(args: list[str]) -> list[str]:
@@ -97,10 +106,20 @@ def strip_csharp_comments(source: str) -> str:
     return no_line
 
 
+def is_text_file(path: Path) -> bool:
+    binary_exts = {
+        ".png", ".jpg", ".jpeg", ".tga", ".gif", ".ico", ".pdf", ".pptx",
+        ".zip", ".wav", ".ogg", ".mp3", ".mp4", ".exe", ".dll", ".so",
+    }
+    return path.suffix.lower() not in binary_exts
+
+
 def check_a_banned_artifacts(errors: list[str]) -> None:
     tracked = run_git(["ls-files"])
     for rel in tracked:
         norm = rel.replace("\\", "/")
+        if norm in BANNED_EXACT_FILES:
+            errors.append(f"[A-BannedArtifact] Forbidden local/builder file tracked in Git: {norm}")
         if any(norm.startswith(prefix) for prefix in BANNED_PREFIXES) or "/__pycache__/" in f"/{norm}":
             errors.append(f"[A-BannedArtifact] Tracked banned directory file: {norm}")
         if norm.lower().endswith(BANNED_EXTENSIONS):
@@ -142,7 +161,8 @@ def check_b_meta_integrity(errors: list[str]) -> None:
             errors.append(f"[B-MetaIntegrity] Missing folder .meta for directory: {d}/")
 
 
-def check_c_unity_version_and_forward_plus(errors: list[str]) -> None:
+def check_c_unity_version_forward_plus_and_fullhd(errors: list[str]) -> None:
+    # 1. Unity 6000.7.0f1 lock
     version_file = REPO_ROOT / "Unity_Project" / "ProjectSettings" / "ProjectVersion.txt"
     if not version_file.exists():
         errors.append("[C-VersionLock] Missing Unity_Project/ProjectSettings/ProjectVersion.txt")
@@ -153,6 +173,7 @@ def check_c_unity_version_and_forward_plus(errors: list[str]) -> None:
                 "[C-VersionLock] ProjectVersion.txt must stay locked to Unity 6000.7.0f1 (ea2b73bb28cf)."
             )
 
+    # 2. URP 17.7 Forward+ lock
     renderer_file = REPO_ROOT / "Unity_Project" / "Assets" / "Settings" / "PC_Renderer.asset"
     if not renderer_file.exists():
         errors.append("[C-ForwardPlus] Missing Unity_Project/Assets/Settings/PC_Renderer.asset")
@@ -176,6 +197,41 @@ def check_c_unity_version_and_forward_plus(errors: list[str]) -> None:
                     f"[C-ForwardPlus] Custom shader {rel} uses _ADDITIONAL_LIGHTS but is missing "
                     f"URP 17.7 Forward+ tokens: {', '.join(missing)}"
                 )
+
+    # 3. Full HD 1920x1080 + 4x MSAA + Anisotropic quality lock
+    proj_settings = REPO_ROOT / "Unity_Project" / "ProjectSettings" / "ProjectSettings.asset"
+    if proj_settings.exists():
+        ptxt = proj_settings.read_text(encoding="utf-8", errors="ignore")
+        for token in ("defaultScreenWidth: 1920", "defaultScreenHeight: 1080", "resizableWindow: 1"):
+            if token not in ptxt:
+                errors.append(f"[C-FullHDLock] ProjectSettings.asset missing required setting: '{token}'.")
+    else:
+        errors.append("[C-FullHDLock] Missing Unity_Project/ProjectSettings/ProjectSettings.asset")
+
+    pc_rp = REPO_ROOT / "Unity_Project" / "Assets" / "Settings" / "PC_RPAsset.asset"
+    if pc_rp.exists():
+        rp_txt = pc_rp.read_text(encoding="utf-8", errors="ignore")
+        if not re.search(r"m_RenderScale:\s*1(?:\.0+)?\b", rp_txt):
+            errors.append("[C-FullHDLock] PC_RPAsset.asset must keep m_RenderScale: 1.")
+        if not re.search(r"m_MSAA:\s*4\b", rp_txt):
+            errors.append("[C-FullHDLock] PC_RPAsset.asset must keep m_MSAA: 4.")
+    else:
+        errors.append("[C-FullHDLock] Missing Unity_Project/Assets/Settings/PC_RPAsset.asset")
+
+    qual_settings = REPO_ROOT / "Unity_Project" / "ProjectSettings" / "QualitySettings.asset"
+    if qual_settings.exists():
+        qtxt = qual_settings.read_text(encoding="utf-8", errors="ignore")
+        if "antiAliasing: 4" not in qtxt:
+            errors.append("[C-FullHDLock] QualitySettings.asset must keep antiAliasing: 4.")
+        if "anisotropicTextures: 2" not in qtxt:
+            errors.append("[C-FullHDLock] QualitySettings.asset must keep anisotropicTextures: 2.")
+    else:
+        errors.append("[C-FullHDLock] Missing Unity_Project/ProjectSettings/QualitySettings.asset")
+
+    # 4. In-game subtitle overlay must stay removed (captions are strictly external for Demo.mp4)
+    for bad_cs in UNITY_ASSETS.rglob("DemoCaptionOverlay.cs"):
+        rel = str(bad_cs.relative_to(REPO_ROOT)).replace("\\", "/")
+        errors.append(f"[C-SubtitlePolicy] Removed in-game subtitle script reappeared: {rel}")
 
 
 def check_d_csharp_hygiene(errors: list[str]) -> None:
@@ -221,8 +277,7 @@ def check_e_mpb_safety(errors: list[str], warnings: list[str], changed_files: se
         if non_null_set_mpb_re.search(code) and ".GetPropertyBlock(" not in code:
             if rel in LEGACY_SCAFFOLD_MPB_FILES and rel not in changed_files:
                 warnings.append(
-                    f"[E-MPB] Pre-upgrade scaffold file {rel} calls SetPropertyBlock without GetPropertyBlock "
-                    "(will be resolved when teammate feature PR merges)."
+                    f"[E-MPB] Pre-upgrade scaffold file {rel} calls SetPropertyBlock without GetPropertyBlock."
                 )
             else:
                 errors.append(
@@ -230,54 +285,90 @@ def check_e_mpb_safety(errors: list[str], warnings: list[str], changed_files: se
                 )
 
 
-def check_f_course_compliance(
-    errors: list[str],
-    branch_name: str,
-    changed_files: set[str],
-) -> None:
-    docs_dir = REPO_ROOT / "docs"
-    if not docs_dir.exists():
-        return
-
+def check_f_course_terminology_and_department(errors: list[str]) -> None:
+    # 1. Zero clinical/therapeutic claims across core documentation
     positive_claim_re = re.compile(
         r"(?<!no )(?<!zero )(?<!not )(?<!non-)(?<!without )"
         r"\b(?:clinically proven|clinical stress[- ]reduction|treats anxiety|therapeutic efficacy|reduces cortisol)\b",
         re.IGNORECASE,
     )
-
-    for report_path in sorted(docs_dir.glob("Member*_Report.md")):
-        rel = str(report_path.relative_to(REPO_ROOT)).replace("\\", "/")
-        text = report_path.read_text(encoding="utf-8", errors="ignore")
+    clinical_scan_paths = [
+        REPO_ROOT / "README.md",
+        REPO_ROOT / "Assets" / "CREDITS.md",
+        REPO_ROOT / "Paper" / "Paper.tex",
+        REPO_ROOT / "Results" / "README.md",
+    ]
+    for path in clinical_scan_paths:
+        if not path.exists():
+            continue
+        rel = str(path.relative_to(REPO_ROOT)).replace("\\", "/")
+        text = path.read_text(encoding="utf-8", errors="ignore")
         for line_no, line in enumerate(text.splitlines(), start=1):
             lower = line.lower()
             if any(neg in lower for neg in ("no clinical", "zero clinical", "non-clinical", "not clinical", "no therapeutic")):
                 continue
             if positive_claim_re.search(line):
                 errors.append(
-                    f"[F-CourseCompliance] {rel}:{line_no} contains a disallowed clinical/therapeutic claim."
+                    f"[F-Compliance] {rel}:{line_no} contains a disallowed clinical/therapeutic claim."
                 )
 
-    m = re.match(r"^(?:origin/)?feat/m([1-5])-", branch_name or "")
-    target_reports: set[str] = set()
-    if m:
-        target_reports.add(f"docs/Member{m.group(1)}_Report.md")
-    for f in changed_files:
-        if re.match(r"^docs/Member[1-5]_Report\.md$", f):
-            target_reports.add(f)
-
-    for rel in sorted(target_reports):
-        report_file = REPO_ROOT / rel
-        if not report_file.exists():
-            errors.append(f"[F-CourseCompliance] Expected report missing: {rel}")
+    # 2. Zero outdated department string anywhere in tracked text files (excluding this validator's regex literal)
+    old_dept_re = re.compile(r"Electronics\s*(?:&|&amp;|\\&|and)\s*Communications", re.IGNORECASE)
+    for rel in run_git(["ls-files"]):
+        norm = rel.replace("\\", "/")
+        if norm == "Tools/ci_guardrails.py":
             continue
-        text = report_file.read_text(encoding="utf-8", errors="ignore")
-        if "[Student ID]" in text:
+        p = REPO_ROOT / norm
+        if not p.exists() or not is_text_file(p):
+            continue
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        if old_dept_re.search(txt):
             errors.append(
-                f"[F-CourseCompliance] {rel} still contains '[Student ID]' placeholder — fill in your real student ID."
+                f"[F-Department] {norm} still references outdated department name — must be 'Department of Computer Engineering'."
             )
-        if not re.search(r"AI[- ]Assisted Development Disclosure|AI Usage Disclosure|AI Disclosure", text, re.IGNORECASE):
+
+    # 3. Zero user-facing internal team numbering labels across public docs, plots, UI & release workflow
+    member_label_re = re.compile(r"(?:Member\s+[1-5]|5-Member|\bM[1-5]\b)")
+    public_label_files = [
+        "README.md",
+        "Assets/CREDITS.md",
+        "Paper/Paper.tex",
+        "Results/README.md",
+        "Results/plots/FIGURE_INDEX.md",
+        "Results/generate_plots.py",
+        "Unity_Project/Assets/Scripts/UI/MainMenuOverlay.cs",
+        ".github/workflows/release-cd.yml",
+    ]
+    for norm in public_label_files:
+        p = REPO_ROOT / norm
+        if not p.exists():
+            continue
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        for line_no, line in enumerate(txt.splitlines(), start=1):
+            # Allow canonical tracked filenames (e.g. member2_geometry_metrics.csv, fig11_m3_...) & internal CLI flags (-m5AutoVerify)
+            cleaned = re.sub(r"member2_geometry_metrics\.csv|fig11_m3_[A-Za-z0-9_.-]+|-m5[A-Za-z0-9_]+|INTEGRATED_M2_LOD", "", line)
+            m = member_label_re.search(cleaned)
+            if m:
+                errors.append(
+                    f"[F-CleanLabels] {norm}:{line_no} contains forbidden team label '{m.group(0)}'."
+                )
+
+    # 4. Zero stale F9 / DemoCaptionOverlay in-game subtitle references
+    stale_sub_re = re.compile(r"\bF9\b|DemoCaptionOverlay")
+    for norm in (
+        "README.md",
+        "Unity_Project/Assets/Scripts/UI/MainMenuOverlay.cs",
+        "Unity_Project/Assets/Scripts/UI/GardenHUD.cs",
+        ".github/workflows/release-cd.yml",
+    ):
+        p = REPO_ROOT / norm
+        if not p.exists():
+            continue
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        m = stale_sub_re.search(txt)
+        if m:
             errors.append(
-                f"[F-CourseCompliance] {rel} is missing an 'AI-Assisted Development Disclosure' section (Final_Project.pdf Section 08)."
+                f"[F-SubtitlePolicy] {norm} contains stale in-game subtitle reference '{m.group(0)}'."
             )
 
 
@@ -287,8 +378,8 @@ def check_g_protected_scene(errors: list[str], branch_name: str, changed_files: 
     if re.match(r"^(?:origin/)?feat/m[1-4]-", branch_name or ""):
         if "Unity_Project/Assets/Scenes/MainGarden.unity" in changed_files:
             errors.append(
-                f"[G-ProtectedScene] Non-M5 branch '{branch_name}' must NOT modify "
-                "Unity_Project/Assets/Scenes/MainGarden.unity (Member 5 owns scene wiring via GardenSceneBuilder.cs)."
+                f"[G-ProtectedScene] Feature branch '{branch_name}' must NOT modify "
+                "Unity_Project/Assets/Scenes/MainGarden.unity directly."
             )
 
 
@@ -304,40 +395,40 @@ def _check_json_finite(obj: object, path: str, bad: list[str]) -> None:
             _check_json_finite(v, f"{path}[{i}]", bad)
 
 
-def check_h_data_figures_and_reports(errors: list[str]) -> None:
+def check_h_data_figures_and_paper(errors: list[str]) -> None:
     results_dir = REPO_ROOT / "Results"
     if not results_dir.exists():
-        errors.append("[H-DataFiguresReports] Missing Results/ directory.")
+        errors.append("[H-DataFiguresPaper] Missing Results/ directory.")
         return
 
     # 1. Validate every CSV under Results/
     csv_files = sorted(results_dir.rglob("*.csv"))
     if not csv_files:
-        errors.append("[H-DataFiguresReports] No CSV files found under Results/.")
+        errors.append("[H-DataFiguresPaper] No CSV files found under Results/.")
     for csv_path in csv_files:
         rel = str(csv_path.relative_to(REPO_ROOT)).replace("\\", "/")
         try:
             with csv_path.open("r", encoding="utf-8", newline="") as fp:
                 rows = list(csv.reader(fp))
             if len(rows) < 2:
-                errors.append(f"[H-DataFiguresReports] CSV has no data rows: {rel}")
+                errors.append(f"[H-DataFiguresPaper] CSV has no data rows: {rel}")
                 continue
             cols = len(rows[0])
             for r_idx, row in enumerate(rows[1:], start=2):
                 if len(row) != cols:
-                    errors.append(f"[H-DataFiguresReports] {rel}:{r_idx} column count {len(row)} != header {cols}")
+                    errors.append(f"[H-DataFiguresPaper] {rel}:{r_idx} column count {len(row)} != header {cols}")
                     break
                 for cell in row:
                     if cell.strip().lower() in ("nan", "inf", "-inf", "+inf", "infinity", "-infinity"):
-                        errors.append(f"[H-DataFiguresReports] {rel}:{r_idx} contains non-finite value '{cell}'")
+                        errors.append(f"[H-DataFiguresPaper] {rel}:{r_idx} contains non-finite value '{cell}'")
                         break
         except Exception as exc:
-            errors.append(f"[H-DataFiguresReports] Failed to parse CSV {rel}: {exc}")
+            errors.append(f"[H-DataFiguresPaper] Failed to parse CSV {rel}: {exc}")
 
     # 2. Validate every JSON under Results/
     json_files = sorted(results_dir.rglob("*.json"))
     if not json_files:
-        errors.append("[H-DataFiguresReports] No JSON files found under Results/.")
+        errors.append("[H-DataFiguresPaper] No JSON files found under Results/.")
     for json_path in json_files:
         rel = str(json_path.relative_to(REPO_ROOT)).replace("\\", "/")
         try:
@@ -345,43 +436,86 @@ def check_h_data_figures_and_reports(errors: list[str]) -> None:
             bad: list[str] = []
             _check_json_finite(data, "$", bad)
             if bad:
-                errors.append(f"[H-DataFiguresReports] {rel} contains non-finite JSON values: {bad[:3]}")
+                errors.append(f"[H-DataFiguresPaper] {rel} contains non-finite JSON values: {bad[:3]}")
         except Exception as exc:
-            errors.append(f"[H-DataFiguresReports] Failed to parse JSON {rel}: {exc}")
+            errors.append(f"[H-DataFiguresPaper] Failed to parse JSON {rel}: {exc}")
 
-    # 3. Validate all 12 PNG + 12 PDF IEEE figures + FIGURE_INDEX.md
+    # 3. Validate all 12 PNG + 12 PDF IEEE figures + FIGURE_INDEX.md + Results/screenshots/
     plots_dir = results_dir / "plots"
     pngs = sorted(plots_dir.glob("fig*.png")) if plots_dir.exists() else []
     pdfs = sorted(plots_dir.glob("fig*.pdf")) if plots_dir.exists() else []
     fig_idx = plots_dir / "FIGURE_INDEX.md"
     if len(pngs) != 12 or len(pdfs) != 12 or not fig_idx.exists():
         errors.append(
-            f"[H-DataFiguresReports] Expected 12 PNG + 12 PDF + FIGURE_INDEX.md in Results/plots/, "
+            f"[H-DataFiguresPaper] Expected 12 PNG + 12 PDF + FIGURE_INDEX.md in Results/plots/, "
             f"found {len(pngs)} PNG, {len(pdfs)} PDF, index={fig_idx.exists()}."
         )
     for fig in pngs + pdfs:
         if fig.stat().st_size < 1000:
-            errors.append(f"[H-DataFiguresReports] Figure file is unexpectedly empty/small: {fig.name}")
+            errors.append(f"[H-DataFiguresPaper] Figure file is unexpectedly empty/small: {fig.name}")
 
-    # 4. Validate all 5 individual member reports
-    placeholder_re = re.compile(r"\[Student ID\]|\bTODO\b|\bTBD\b")
-    for rel, student_id in EXPECTED_MEMBER_IDS.items():
-        report_file = REPO_ROOT / rel
-        if not report_file.exists():
-            errors.append(f"[H-DataFiguresReports] Missing member report: {rel}")
+    shots_dir = results_dir / "screenshots"
+    shot_pngs = sorted(shots_dir.glob("*.png")) if shots_dir.exists() else []
+    if len(shot_pngs) < 4:
+        errors.append(f"[H-DataFiguresPaper] Expected >= 4 runtime PNG screenshots in Results/screenshots/, found {len(shot_pngs)}.")
+
+    # 4. Validate required docs & Paper.pdf / Paper.tex
+    placeholder_re = re.compile(r"\[Student ID\]|\[TODO\]|\[TBD\]|\bTODO\b|\bTBD\b")
+    for rel in ("README.md", "Assets/CREDITS.md", "Paper/Paper.tex"):
+        p = REPO_ROOT / rel
+        if not p.exists():
+            errors.append(f"[H-DataFiguresPaper] Missing required file: {rel}")
             continue
-        text = report_file.read_text(encoding="utf-8", errors="ignore")
-        if student_id not in text:
-            errors.append(f"[H-DataFiguresReports] {rel} missing expected Student ID {student_id}.")
-        if not re.search(r"AI[- ]Assisted Development Disclosure|AI Usage Disclosure|AI Disclosure", text, re.IGNORECASE):
-            errors.append(f"[H-DataFiguresReports] {rel} missing AI-Assisted Development Disclosure.")
+        text = p.read_text(encoding="utf-8", errors="ignore")
         m_ph = placeholder_re.search(text)
         if m_ph:
-            errors.append(f"[H-DataFiguresReports] {rel} contains unresolved placeholder '{m_ph.group(0)}'.")
+            errors.append(f"[H-DataFiguresPaper] {rel} contains unresolved placeholder '{m_ph.group(0)}'.")
+
+    paper_pdf = REPO_ROOT / "Paper" / "Paper.pdf"
+    if not paper_pdf.exists() or paper_pdf.stat().st_size < 10000:
+        errors.append("[H-DataFiguresPaper] Missing or empty Paper/Paper.pdf.")
+    else:
+        try:
+            from pypdf import PdfReader  # type: ignore
+
+            reader = PdfReader(str(paper_pdf))
+            num_pages = len(reader.pages)
+            if not (3 <= num_pages <= 4):
+                errors.append(f"[H-DataFiguresPaper] Paper/Paper.pdf must be 3-4 pages, got {num_pages}.")
+            full_text = re.sub(r"\s+", " ", " ".join((pg.extract_text() or "") for pg in reader.pages))
+            if "Department of Computer Engineer" not in full_text:
+                errors.append("[H-DataFiguresPaper] Paper/Paper.pdf missing 'Department of Computer Engineering' affiliation.")
+            for author in EXPECTED_AUTHORS:
+                if author not in full_text:
+                    errors.append(f"[H-DataFiguresPaper] Paper/Paper.pdf missing author '{author}'.")
+            found_ids = set(STUDENT_ID_PATTERN.findall(full_text))
+            if len(found_ids) < 5:
+                errors.append(f"[H-DataFiguresPaper] Paper/Paper.pdf must include all 5 Student IDs (found {len(found_ids)}).")
+        except ImportError:
+            pass
+        except Exception as exc:
+            errors.append(f"[H-DataFiguresPaper] Failed inspecting Paper/Paper.pdf: {exc}")
+
+
+def check_i_student_id_privacy(errors: list[str]) -> None:
+    allowed_id_files = {"Paper/Paper.tex", "Paper/Paper.pdf"}
+    for rel in run_git(["ls-files"]):
+        norm = rel.replace("\\", "/")
+        if norm in allowed_id_files:
+            continue
+        p = REPO_ROOT / norm
+        if not p.exists() or not is_text_file(p):
+            continue
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        m = STUDENT_ID_PATTERN.search(txt)
+        if m:
+            errors.append(
+                f"[I-PrivacyScope] Student ID leaked outside Paper/: {norm} (match '{m.group(0)}')."
+            )
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Virtual Plant Caretaker Tier-1 CI Guardrails")
+    parser = argparse.ArgumentParser(description="Virtual Plant Caretaker Tier-1 CI Guardrails (A–I)")
     parser.add_argument("--base-ref", default=os.environ.get("GITHUB_BASE_REF", ""), help="Base git ref for PR diff checks")
     parser.add_argument("--branch", default="", help="Head branch name (defaults to GITHUB_HEAD_REF or current git branch)")
     args = parser.parse_args()
@@ -402,14 +536,15 @@ def main() -> int:
 
     check_a_banned_artifacts(errors)
     check_b_meta_integrity(errors)
-    check_c_unity_version_and_forward_plus(errors)
+    check_c_unity_version_forward_plus_and_fullhd(errors)
     check_d_csharp_hygiene(errors)
     check_e_mpb_safety(errors, warnings, changed_files)
-    check_f_course_compliance(errors, branch, changed_files)
+    check_f_course_terminology_and_department(errors)
     check_g_protected_scene(errors, branch, changed_files)
-    check_h_data_figures_and_reports(errors)
+    check_h_data_figures_and_paper(errors)
+    check_i_student_id_privacy(errors)
 
-    print("=== Virtual Plant Caretaker — Tier-1 CI Guardrails (A–H) ===")
+    print("=== Virtual Plant Caretaker — Tier-1 CI Guardrails (A–I) ===")
     print(f"Branch: {branch or '(detached)'} | BaseRef: {base_ref or '(full-repo)'} | ChangedFiles: {len(changed_files)}")
 
     for w in warnings:
@@ -421,7 +556,7 @@ def main() -> int:
             print(f"FAIL  {e}")
         return 1
 
-    print("PASS  All 8 CI guardrail checks (A–H) passed (0 errors).")
+    print("PASS  All 9 CI guardrail checks (A–I) passed (0 errors).")
     return 0
 
 

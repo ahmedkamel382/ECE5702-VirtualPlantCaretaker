@@ -24,9 +24,24 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Run Virtual Plant Caretaker CI Guardrails
+      - name: Install Python verification & plotting dependencies
+        run: |
+          pip install pypdf -r Results/requirements.txt
+
+      - name: Run Virtual Plant Caretaker CI Guardrails (Checks A–I)
         env:
           GITHUB_BASE_REF: ${{ github.base_ref }}
           GITHUB_HEAD_REF: ${{ github.head_ref }}
         run: |
           python Tools/ci_guardrails.py
+
+      - name: Verify 12-Figure Reproducibility (Dry-Run)
+        run: |
+          mkdir -p /tmp/ci_figs
+          python Results/reproduce_all_figures.py --output-dir /tmp/ci_figs --dpi 150
+          PNG_COUNT=$(ls -1 /tmp/ci_figs/fig*.png | wc -l)
+          PDF_COUNT=$(ls -1 /tmp/ci_figs/fig*.pdf | wc -l)
+          echo "Dry-run regenerated PNG=$PNG_COUNT, PDF=$PDF_COUNT"
+          test "$PNG_COUNT" -eq 12
+          test "$PDF_COUNT" -eq 12
+          test -f /tmp/ci_figs/FIGURE_INDEX.md

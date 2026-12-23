@@ -803,7 +803,7 @@ namespace VirtualPlantCaretaker.UI
             GameObject accent = CreatePanel("AccentBar", titlePanel.transform, Hex(0x37, 0xB9, 0x82));
             AddFixedHeight(accent, 5f);
 
-            CreateLabel("Eyebrow", titlePanel.transform, "AASTMT ECE5702  •  TOPIC 02  •  UNITY 6.7 LTS", 15, FontStyle.Bold, Hex(0xA6, 0xCD, 0xB4), TextAnchor.MiddleCenter, 24f);
+            CreateLabel("Eyebrow", titlePanel.transform, "UNITY 6.7 LTS  •  URP FORWARD+  •  PROCEDURAL FSPM", 15, FontStyle.Bold, Hex(0xA6, 0xCD, 0xB4), TextAnchor.MiddleCenter, 24f);
             CreateLabel("GameTitle", titlePanel.transform, "VIRTUAL PLANT CARETAKER", 36, FontStyle.Bold, Hex(0xF5, 0xF7, 0xEF), TextAnchor.MiddleCenter, 48f);
             CreateLabel("Subtitle", titlePanel.transform, "Interactive 3D Procedural FSPM Botanical Simulation", 18, FontStyle.Normal, Hex(0xA6, 0xCD, 0xB4), TextAnchor.MiddleCenter, 28f);
 
@@ -933,7 +933,7 @@ namespace VirtualPlantCaretaker.UI
             GameObject accent = CreatePanel("AccentBar", creditsPanel.transform, Hex(0x37, 0xB9, 0x82));
             AddFixedHeight(accent, 5f);
             CreateLabel("Title", creditsPanel.transform, "CREDITS & ABOUT", 28, FontStyle.Bold, Hex(0xF5, 0xF7, 0xEF), TextAnchor.MiddleCenter, 38f);
-            CreateLabel("Course", creditsPanel.transform, "AASTMT ECE5702 — Multimedia & Virtual Reality (Topic 02: Virtual Plant Caretaker)", 17, FontStyle.Bold, Hex(0xA6, 0xCD, 0xB4), TextAnchor.MiddleCenter, 26f);
+            CreateLabel("Course", creditsPanel.transform, "AASTMT — Department of Computer Engineering (ECE5702: Virtual Plant Caretaker)", 17, FontStyle.Bold, Hex(0xA6, 0xCD, 0xB4), TextAnchor.MiddleCenter, 26f);
 
             GameObject bodyBox = CreatePanel("CreditsBody", creditsPanel.transform, Hex(0x0B, 0x1F, 0x1A, 228));
             LayoutElement bLe = bodyBox.AddComponent<LayoutElement>();
@@ -945,13 +945,13 @@ namespace VirtualPlantCaretaker.UI
             bvlg.childControlWidth = true;
             bvlg.childControlHeight = true;
 
-            CreateWrappedText("TeamHeader", bodyBox.transform, "5-MEMBER PURE-UNITY DEVELOPMENT TEAM", 17, FontStyle.Bold, Hex(0x37, 0xB9, 0x82));
+            CreateWrappedText("TeamHeader", bodyBox.transform, "PURE-UNITY PROCEDURAL DEVELOPMENT TEAM", 17, FontStyle.Bold, Hex(0x37, 0xB9, 0x82));
             CreateWrappedText("TeamList", bodyBox.transform,
-                "• Member 1 — Roaa Ahmed Omran (221005006): Coupled ODE/RK4 Physiology, 3 Species & Hysteresis FSM\n" +
-                "• Member 2 — Ahmed Khalid (231005397): 100% Procedural FSPM Geometry, LOD & URP Forward+ Shader\n" +
-                "• Member 3 — Omar Abdel Nasser (221006892): 3D Raycast Care Tools, Particle VFX & Orbit Camera\n" +
-                "• Member 4 — Hazem Taha (221006723): Day/Night URP Lighting, PBR Soil Wetness & 3D Spatial Audio\n" +
-                "• Member 5 — Bassel Adel (221004095): Controlled Baseline, Split View, HUD, Benchmarks & 12 IEEE Plots",
+                "• Roaa Ahmed Omran — Physiology & ODE Engine (Coupled RK4/Euler, 3 Species & Hysteresis FSM)\n" +
+                "• Ahmed Khalid — Procedural FSPM Geometry & URP Forward+ Shader (3 Silhouettes & LOD0–LOD2)\n" +
+                "• Omar Abdel Nasser — Interactive Care Mechanics & Camera (3D Raycast Tools, Burst VFX & Orbit)\n" +
+                "• Hazem Taha — Dynamic Environment & Spatial Audio (24h Solar Arc, PBR Soil & 44.1 kHz Audio)\n" +
+                "• Bassel Adel — Evaluation, Split-View & UI (Controlled Baseline, HUD, Benchmarks & IEEE Plots)",
                 16, FontStyle.Normal, Hex(0xF5, 0xF7, 0xEF));
 
             CreateWrappedText("TechDisclosure", bodyBox.transform,

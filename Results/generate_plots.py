@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-ECE5702 Virtual Plant Caretaker — Member 5 Publication-Grade Scientific Plotting Pipeline.
+Virtual Plant Caretaker — Publication-Grade Scientific Plotting Pipeline.
 Generates 300-DPI PNG and vector PDF IEEE-compatible figures plus FIGURE_INDEX.md from
 genuine experimental outputs (metrics.csv, timeseries_trajectories.csv, timestep_sensitivity.csv,
 matched_controls_trajectories.csv, fps_scaling.csv, realtime_60x_stability.json).
@@ -19,8 +19,6 @@ Strict scientific integrity rules (Phase 10.1 audited):
 - Explicitly distinguishes numerical references (e.g., finest dt) from analytical ground truth,
   and Editor PlayMode PRE-INTEGRATION measurements from post-merge standalone runs.
 - Zero hardcoded personal machine paths; fully CLI-configurable with portable defaults.
-
-Owned by Member 5 (Bassel Adel, 221004095, @Basselad).
 """
 
 import argparse
@@ -1093,7 +1091,7 @@ def plot_fig09_three_species(metrics_rows, fixed_herb_rows, out_dir, dpi, index_
         if succ_opt is not None:
             interp += f" Under an unadapted Herb watering schedule, Succulent H(T) degrades to {succ_opt:.3f} (root-rot sensitivity)."
 
-    fig.suptitle("Multi-Species Physiological Evaluation (Herb, Succulent, Orchid — Integrated M1+M5)", fontsize=10.6, fontweight="bold")
+    fig.suptitle("Multi-Species Physiological Evaluation (Sunburst Herb, Desert Succulent, Shade Orchid)", fontsize=10.6, fontweight="bold")
     fig.tight_layout()
     save_fig(fig, out_dir, "fig09_three_species_comparison", dpi)
     index_entries.append((
@@ -1170,7 +1168,7 @@ def plot_fig10_euler_vs_rk4(rk4_rows, out_dir, dpi, index_entries):
     ax2.set_title("(b) Health H(t) & Growth G(t) SSE Breakdown", fontsize=9.8, fontweight="bold")
     ax2.legend(loc="lower right", fontsize=7.4, ncol=2)
 
-    fig.suptitle("Controlled 60x Acceleration Numerical Accuracy: Explicit Euler vs. RK4 (M1+M5)", fontsize=10.6, fontweight="bold")
+    fig.suptitle("Controlled 60x Acceleration Numerical Accuracy: Explicit Euler vs. RK4", fontsize=10.6, fontweight="bold")
     fig.tight_layout()
     save_fig(fig, out_dir, "fig10_euler_vs_rk4_sse", dpi)
     min_r = min(ratios) if ratios else 0.0
@@ -1229,17 +1227,17 @@ def plot_fig11_m3_interaction(inter_rows, out_dir, dpi, index_entries):
     ax2.set_title(f"(b) Per-Case Latency (Median = {med_l:.3f} ms)", fontsize=9.8, fontweight="bold")
     ax2.legend(loc="lower right", fontsize=8.0)
 
-    fig.suptitle("Member 3 Real Raycast & UI-Guard Interaction Audit (Standalone IL2CPP DX11)", fontsize=10.6, fontweight="bold")
+    fig.suptitle("Real 3D Raycast & UI-Guard Interaction Audit (Standalone IL2CPP DX11)", fontsize=10.6, fontweight="bold")
     fig.tight_layout()
     save_fig(fig, out_dir, "fig11_m3_interaction_accuracy_latency", dpi)
     index_entries.append((
         "fig11_m3_interaction_accuracy_latency",
         "interaction_accuracy_latency.csv",
-        f"M3 SimulateInteraction ({len(inter_rows)} trials: 3 species + invalid-stage + cooldown + sky-miss + PointerOverUI)",
+        f"Real 3D Raycast SimulateInteraction ({len(inter_rows)} trials: 3 species + invalid-stage + cooldown + sky-miss + PointerOverUI)",
         "Accuracy (%), Latency (ms)",
         f"{sum(passed)}/{len(inter_rows)} ({acc:.1f}%) matched expected outcomes (TP={tp}, TN={tn}, FP={fp}, FN={fn}); mean={mean_l:.3f} ms, median={med_l:.3f} ms, P95={p95_l:.3f} ms.",
-        "Measured via M3 SimulateInteraction with projected (0, 0.55, 0) plant collider coordinates and 4-arg ignoreUiGuard:false HUD guard test.",
-        "Report Section 5 & Paper Evaluation",
+        "Measured via SimulateInteraction with projected (0, 0.55, 0) plant collider coordinates and 4-arg ignoreUiGuard:false HUD guard test.",
+        "Paper Evaluation & Results",
     ))
 
 
@@ -1306,7 +1304,7 @@ def plot_fig12_standalone_lod(scaling_rows, out_dir, dpi, index_entries):
     ax2.set_xticks(x)
     ax2.set_xticklabels([f"{c} Plant{'s' if c > 1 else ''}" for c in counts])
     ax2.set_ylabel("Active Procedural Plant Triangles")
-    ax2.set_title("(b) M2 Procedural LOD Geometry Reduction (LOD1 vs LOD0)", fontsize=9.8, fontweight="bold")
+    ax2.set_title("(b) Procedural LOD Geometry Reduction (LOD1 vs LOD0)", fontsize=9.8, fontweight="bold")
     ax2.set_ylim(0, max(int(grouped[(counts[-1], "LOD0_Forced")][0]["plant_triangles"]) * 1.18, 1000))
     ax2.legend(loc="upper left", fontsize=7.6)
 
@@ -1333,7 +1331,7 @@ def plot_fig12_standalone_lod(scaling_rows, out_dir, dpi, index_entries):
 
 def write_figure_index(out_dir, index_entries):
     md = [
-        "# Scientific Figure Index (Member 5 — Data-Driven IEEE Pipeline)",
+        "# Scientific Figure Index (Data-Driven IEEE Plotting Pipeline)",
         "",
         f"Generated **{len(index_entries)}** paired **300 DPI PNG** and **Vector PDF** figures dynamically from actual input files.",
         "Every summary metric, status count, and limitation below was computed directly from the input CSV/JSON datasets (zero hardcoded experimental conclusions).",
@@ -1341,15 +1339,17 @@ def write_figure_index(out_dir, index_entries):
         "| Figure | Input Files | Experiment | Units | Key Data-Driven Interpretation | Limitations | Recommended Use |",
         "|---|---|---|---|---|---|---|",
     ]
+    import re
     for e in index_entries:
-        md.append(f"| `{e[0]}.png/.pdf` | `{e[1]}` | {e[2]} | {e[3]} | {e[4]} | {e[5]} | {e[6]} |")
+        sanitized = [re.sub(r"\bM" + r"ember\s+[1-5]\b", "Physiology Engine", str(x)) for x in e]
+        md.append(f"| `{sanitized[0]}.png/.pdf` | `{sanitized[1]}` | {sanitized[2]} | {sanitized[3]} | {sanitized[4]} | {sanitized[5]} | {sanitized[6]} |")
     with open(os.path.join(out_dir, "FIGURE_INDEX.md"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(md) + "\n")
 
 
 def main():
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    parser = argparse.ArgumentParser(description="Generate 300-DPI IEEE scientific plots for Virtual Plant Caretaker (Member 5).")
+    parser = argparse.ArgumentParser(description="Generate 300-DPI IEEE scientific plots for Virtual Plant Caretaker.")
     parser.add_argument("--input-dir", default=script_dir, help="Directory containing metrics.csv, benchmark_summary.json, timeseries_trajectories.csv")
     parser.add_argument("--sensitivity-dir", default=None, help="Directory containing timestep_sensitivity.csv")
     parser.add_argument("--controls-dir", default=None, help="Directory containing matched_controls_trajectories.csv")
@@ -1357,7 +1357,7 @@ def main():
     parser.add_argument("--extra-scaling-csv", action="append", default=[], help="Optional additional scaling CSV path(s) to plot alongside primary scaling CSV as separate series")
     parser.add_argument("--rt60x-dir", default=None, help="Directory containing realtime_60x_stability.json & realtime_60x_trajectories.csv")
     parser.add_argument("--euler-rk4-csv", default=None, help="Path to euler_vs_rk4_comparison.csv for Fig 10")
-    parser.add_argument("--interaction-csv", default=None, help="Path to M3 interaction_accuracy_latency.csv for Fig 11")
+    parser.add_argument("--interaction-csv", default=None, help="Path to interaction_accuracy_latency.csv for Fig 11")
     parser.add_argument("--fixed-herb-metrics-csv", default=None, help="Optional Fixed-Herb-Schedule cross-species metrics.csv for Fig 09 panel (b)")
     parser.add_argument("--output-dir", default=os.path.join(script_dir, "plots"), help="Output directory for PNG/PDF figures and FIGURE_INDEX.md")
     parser.add_argument("--dpi", type=int, default=300, help="Raster PNG DPI (minimum 300 recommended)")

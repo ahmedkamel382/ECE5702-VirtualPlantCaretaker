@@ -1,14 +1,14 @@
 ﻿<#
 .SYNOPSIS
-    AASTMT ECE5702 Virtual Plant Caretaker — Tier-2 Local Unity 6000.7.0f1 Batchmode CI Runner.
+    Virtual Plant Caretaker — Tier-2 Local Unity 6000.7.0f1 Batchmode CI Runner.
 .DESCRIPTION
-    1. Runs Tier-1 static guardrails (Tools/ci_guardrails.py, all 8 checks A–H).
+    1. Runs Tier-1 static guardrails (Tools/ci_guardrails.py, all 9 checks A–I).
     2. Auto-detects Unity 6000.7.0f1 and runs batchmode compilation + shader error scanning (0 errors, 0 warnings).
     3. Executes all 5 subsystem verification suites:
-       - M1: PlantSimulationSelfTest.RunBatch (8/8 checks)
-       - M2: GeometryVerificationUtility.RunBatchVerification (5 suites, 54/54 geometry + 6/6 BenchmarkRunner)
-       - M3 / M4 / M5: ReleaseBuildTool.VerifyM3M4M5Batch (M3 6/6 ValidatePrefabs, M4 4/4 prefabs/shaders,
-         M5 MainGarden.unity + MainMenuOverlay bypass + Legacy 6/6 + Scientific 30/30)
+       - Physiology & ODE Engine: PlantSimulationSelfTest.RunBatch (8/8 checks)
+       - Procedural FSPM Geometry & Shader: GeometryVerificationUtility.RunBatchVerification (54/54 geometry + BenchmarkRunner)
+       - Interaction, Environment & Evaluation Unified Gate: ReleaseBuildTool.VerifyM3M4M5Batch
+         (Interaction 6/6 prefabs, Environment 4/4 prefabs/shaders, MainGarden.unity + MainMenuOverlay bypass + Legacy 6/6 + Scientific 30/30)
     4. Runs non-destructive dry-run of Results/reproduce_all_figures.py into a temp folder confirming 12/12 IEEE figures.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File Tools\run_unity_ci.ps1
@@ -107,12 +107,12 @@ if (-not $KeepResults) {
 $tmpPlots = Join-Path $env:TEMP ("vpc_ci_plots_" + [Guid]::NewGuid().ToString("N"))
 
 try {
-    # 1. Tier-1 Static Guardrails (Checks A–H)
+    # 1. Tier-1 Static Guardrails (Checks A–I)
     Write-Host "[CI] Step 1/4: Running Tier-1 static guardrails (Tools/ci_guardrails.py)..."
     $pyOut = & python (Join-Path $RepoRoot "Tools\ci_guardrails.py") 2>&1
     $pyExit = $LASTEXITCODE
     $pyOut | ForEach-Object { Write-Host "  $_" }
-    Add-GateResult -Gate "Tier-1 Static Guardrails (A–H)" -Passed ($pyExit -eq 0) -Detail ("Exit=$pyExit")
+    Add-GateResult -Gate "Tier-1 Static Guardrails (A–I)" -Passed ($pyExit -eq 0) -Detail ("Exit=$pyExit")
 
     # 2. Unity 6000.7.0f1 Compile & Shader Scan
     Write-Host "[CI] Step 2/4: Running Unity 6000.7.0f1 compile & shader scan..."
@@ -123,29 +123,29 @@ try {
     }
     Add-GateResult -Gate "Unity 6000.7 Compile & Shaders" -Passed $compileOk -Detail ("Exit=$($compileRun.ExitCode), Issues=$($compileRun.Issues.Count)")
 
-    # 3. Subsystem Suites (M1, M2, M3/M4/M5)
-    Write-Host "[CI] Step 3/4: Running M1–M5 Unity verification suites..."
+    # 3. Subsystem Suites (Physiology, Geometry, Interaction + Environment + Evaluation)
+    Write-Host "[CI] Step 3/4: Running all 5 subsystem Unity verification suites..."
     if (Test-Path (Join-Path $UnityProject "Assets\Scripts\Simulation\Editor\PlantSimulationSelfTest.cs")) {
-        Write-Host "  -> Running M1 PlantSimulationSelfTest.RunBatch..."
-        $m1Run = Invoke-UnityBatch -LogName "ci_m1_selftest.log" -ExecuteMethod "VirtualPlantCaretaker.Simulation.EditorTools.PlantSimulationSelfTest.RunBatch"
-        $m1HasPass = [bool](Select-String -Path $m1Run.LogFile -Pattern "RESULT: \d+ passed, 0 failed")
-        $m1Ok = ($m1Run.ExitCode -eq 0) -and ($m1Run.Issues.Count -eq 0) -and $m1HasPass
-        Add-GateResult -Gate "M1 PlantSimulationSelfTest" -Passed $m1Ok -Detail ("Exit=$($m1Run.ExitCode), ZeroFailures=$m1HasPass")
+        Write-Host "  -> Running Physiology & ODE Engine (PlantSimulationSelfTest.RunBatch)..."
+        $physRun = Invoke-UnityBatch -LogName "ci_physiology_selftest.log" -ExecuteMethod "VirtualPlantCaretaker.Simulation.EditorTools.PlantSimulationSelfTest.RunBatch"
+        $physHasPass = [bool](Select-String -Path $physRun.LogFile -Pattern "RESULT: \d+ passed, 0 failed")
+        $physOk = ($physRun.ExitCode -eq 0) -and ($physRun.Issues.Count -eq 0) -and $physHasPass
+        Add-GateResult -Gate "Physiology & ODE Engine (8/8)" -Passed $physOk -Detail ("Exit=$($physRun.ExitCode), ZeroFailures=$physHasPass")
     }
 
     if (Test-Path (Join-Path $UnityProject "Assets\Scripts\Geometry\Editor\GeometryVerificationUtility.cs")) {
-        Write-Host "  -> Running M2 GeometryVerificationUtility.RunBatchVerification..."
-        $m2Run = Invoke-UnityBatch -LogName "ci_m2_geometry.log" -ExecuteMethod "VirtualPlantCaretaker.Geometry.Editor.GeometryVerificationUtility.RunBatchVerification"
-        $m2Ok = ($m2Run.ExitCode -eq 0) -and ($m2Run.Issues.Count -eq 0)
-        Add-GateResult -Gate "M2 Geometry (54/54) + Benchmark" -Passed $m2Ok -Detail ("Exit=$($m2Run.ExitCode), Issues=$($m2Run.Issues.Count)")
+        Write-Host "  -> Running Procedural FSPM Geometry & Shader (GeometryVerificationUtility.RunBatchVerification)..."
+        $geoRun = Invoke-UnityBatch -LogName "ci_geometry_verify.log" -ExecuteMethod "VirtualPlantCaretaker.Geometry.Editor.GeometryVerificationUtility.RunBatchVerification"
+        $geoOk = ($geoRun.ExitCode -eq 0) -and ($geoRun.Issues.Count -eq 0)
+        Add-GateResult -Gate "Procedural Geometry (54/54) + Shader" -Passed $geoOk -Detail ("Exit=$($geoRun.ExitCode), Issues=$($geoRun.Issues.Count)")
     }
 
     if (Test-Path (Join-Path $UnityProject "Assets\Scripts\Editor\ReleaseBuildTool.cs")) {
-        Write-Host "  -> Running Unified M3/M4/M5 Gate (ReleaseBuildTool.VerifyM3M4M5Batch)..."
-        $m345Run = Invoke-UnityBatch -LogName "ci_m345_verify.log" -ExecuteMethod "VirtualPlantCaretaker.Editor.ReleaseBuildTool.VerifyM3M4M5Batch"
-        $m345Pass = [bool](Select-String -Path $m345Run.LogFile -Pattern "UNIFIED M3 / M4 / M5 VERIFICATION PASSED")
-        $m345Ok = ($m345Run.ExitCode -eq 0) -and ($m345Run.Issues.Count -eq 0) -and $m345Pass
-        Add-GateResult -Gate "M3(6/6) + M4(4/4) + M5(6/6 & 30/30 + Menu)" -Passed $m345Ok -Detail ("Exit=$($m345Run.ExitCode), Issues=$($m345Run.Issues.Count), Verified=$m345Pass")
+        Write-Host "  -> Running Unified Interaction / Environment / Evaluation Gate..."
+        $uniRun = Invoke-UnityBatch -LogName "ci_unified_verify.log" -ExecuteMethod "VirtualPlantCaretaker.Editor.ReleaseBuildTool.VerifyM3M4M5Batch"
+        $uniPass = [bool](Select-String -Path $uniRun.LogFile -Pattern "UNIFIED M3 / M4 / M5 VERIFICATION PASSED")
+        $uniOk = ($uniRun.ExitCode -eq 0) -and ($uniRun.Issues.Count -eq 0) -and $uniPass
+        Add-GateResult -Gate "Interaction(6/6) + Env(4/4) + Eval(30/30 + Menu)" -Passed $uniOk -Detail ("Exit=$($uniRun.ExitCode), Issues=$($uniRun.Issues.Count), Verified=$uniPass")
     }
 
     # 4. IEEE Figure Reproducibility Dry-Run (12/12 PNG + PDF into Temp Dir)

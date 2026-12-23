@@ -976,7 +976,7 @@ namespace VirtualPlantCaretaker.UI
             {
                 BenchmarkSummaryReport r = benchmarkRunner.LastReport;
                 benchStatusText.text = $"{r.suiteMode}: {r.passedScenarios} PASS | {r.partialScenarios} PARTIAL | {r.failedScenarios} FAIL\n" +
-                                       $"FPS/Raycast: Unmeasured in offline suite (see Profiler / M3)";
+                                       $"FPS/Raycast: Unmeasured in offline suite (see Profiler / Interaction)";
             }
             else if (benchmarkRunner != null)
             {
