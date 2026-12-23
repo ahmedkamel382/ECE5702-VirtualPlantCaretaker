@@ -27,6 +27,13 @@ namespace VirtualPlantCaretaker.UI
     [AutoStaticsCleanup]
     public sealed partial class MainMenuOverlay : MonoBehaviour
     {
+        public enum FrameRateCapMode
+        {
+            VSync = 0,
+            Cap60 = 1,
+            Uncapped = 2
+        }
+
         public static MainMenuOverlay Instance { get; private set; }
         public static bool IsMenuOpen => Instance != null && Instance.menuOpen;
 
@@ -34,10 +41,12 @@ namespace VirtualPlantCaretaker.UI
         public string CurrentPanelName => !menuOpen ? "Closed" : activePanel;
         public Canvas MenuCanvas => menuCanvas;
         public bool DesiredFullScreen => desiredFullScreen;
+        public FrameRateCapMode CurrentFrameRateMode => frameRateMode;
         public string SettingAudioLabel => settingAudioText != null ? settingAudioText.text : string.Empty;
         public string SettingSolverLabel => settingSolverText != null ? settingSolverText.text : string.Empty;
         public string SettingWeatherLabel => settingWeatherText != null ? settingWeatherText.text : string.Empty;
         public string SettingDisplayLabel => settingDisplayText != null ? settingDisplayText.text : string.Empty;
+        public string SettingFrameRateLabel => settingFrameRateText != null ? settingFrameRateText.text : string.Empty;
 
         private const string HostObjectName = "__MainMenuOverlay__";
         private static readonly Vector3 TitleOrbitPivot = new Vector3(0f, 0.98f, 0f);
@@ -68,6 +77,9 @@ namespace VirtualPlantCaretaker.UI
         private Image settingWeatherBg;
         private Text settingDisplayText;
         private Image settingDisplayBg;
+        private Text settingFrameRateText;
+        private Image settingFrameRateBg;
+        private FrameRateCapMode frameRateMode = FrameRateCapMode.VSync;
 
         // Cached scene references (eliminates per-click / per-frame FindAnyObjectByType stalls)
         private GardenAudioManager cachedAudio;
@@ -243,7 +255,16 @@ namespace VirtualPlantCaretaker.UI
 #if UNITY_EDITOR
             desiredFullScreen = Screen.fullScreen;
 #else
-            if (Application.isBatchMode || HasCliArg("-m5AutoVerify") || HasCliArg("-screen-width") || HasCliArg("-screen-height"))
+            if (Application.isBatchMode || HasCliArg("-m5AutoVerify") || HasCliArg("-m5DemoRecord"))
+            {
+                desiredFullScreen = Screen.fullScreen;
+                return;
+            }
+
+            // Default standalone gameplay to cool, quiet VSync (60 Hz) so laptop GPUs don't run uncapped at 98% load
+            ApplyFrameRateMode(FrameRateCapMode.VSync);
+
+            if (HasCliArg("-screen-width") || HasCliArg("-screen-height"))
             {
                 desiredFullScreen = Screen.fullScreen;
                 return;
@@ -519,6 +540,35 @@ namespace VirtualPlantCaretaker.UI
             Canvas.ForceUpdateCanvases();
         }
 
+        public void CycleFrameRateMode()
+        {
+            FrameRateCapMode next = (FrameRateCapMode)(((int)frameRateMode + 1) % 3);
+            ApplyFrameRateMode(next);
+            UpdateFrameRateSettingVisual();
+            Canvas.ForceUpdateCanvases();
+        }
+
+        public void ApplyFrameRateMode(FrameRateCapMode mode)
+        {
+            frameRateMode = mode;
+            switch (mode)
+            {
+                case FrameRateCapMode.VSync:
+                    QualitySettings.vSyncCount = 1;
+                    Application.targetFrameRate = -1;
+                    break;
+                case FrameRateCapMode.Cap60:
+                    QualitySettings.vSyncCount = 0;
+                    Application.targetFrameRate = 60;
+                    break;
+                case FrameRateCapMode.Uncapped:
+                default:
+                    QualitySettings.vSyncCount = 0;
+                    Application.targetFrameRate = -1;
+                    break;
+            }
+        }
+
         private void AdvanceTitleOrbit(float dt)
         {
             if (cachedMainCam == null)
@@ -704,6 +754,7 @@ namespace VirtualPlantCaretaker.UI
             WeatherMode wm = cachedDayNight != null ? cachedDayNight.WeatherMode : WeatherMode.Sunny;
             UpdateWeatherSettingVisual(wm);
             UpdateDisplaySettingVisual();
+            UpdateFrameRateSettingVisual();
         }
 
         private void UpdateAudioSettingVisual()
@@ -749,6 +800,25 @@ namespace VirtualPlantCaretaker.UI
             if (settingDisplayBg != null)
             {
                 settingDisplayBg.color = desiredFullScreen ? Hex(0x27, 0x8A, 0x62) : Hex(0x1D, 0x47, 0x3B);
+            }
+        }
+
+        private void UpdateFrameRateSettingVisual()
+        {
+            if (settingFrameRateText != null)
+            {
+                settingFrameRateText.text = frameRateMode switch
+                {
+                    FrameRateCapMode.VSync => "VSync (Cool)",
+                    FrameRateCapMode.Cap60 => "60 FPS",
+                    _ => "Uncapped"
+                };
+            }
+            if (settingFrameRateBg != null)
+            {
+                settingFrameRateBg.color = frameRateMode == FrameRateCapMode.Uncapped
+                    ? Hex(0xCA, 0x79, 0x53)
+                    : (frameRateMode == FrameRateCapMode.VSync ? Hex(0x27, 0x8A, 0x62) : Hex(0x2D, 0x68, 0x7A));
             }
         }
 
@@ -901,8 +971,8 @@ namespace VirtualPlantCaretaker.UI
 
         private void BuildSettingsPanel(Transform parent)
         {
-            settingsPanel = CreateCenteredCard("SettingsCard", parent, 820f, 540f);
-            AddCardLayout(settingsPanel, 34, 34, 28, 26, 16f);
+            settingsPanel = CreateCenteredCard("SettingsCard", parent, 820f, 616f);
+            AddCardLayout(settingsPanel, 34, 34, 26, 24, 14f);
 
             GameObject accent = CreatePanel("AccentBar", settingsPanel.transform, Hex(0x37, 0xB9, 0x82));
             AddFixedHeight(accent, 5f);
@@ -920,7 +990,10 @@ namespace VirtualPlantCaretaker.UI
             (settingDisplayBg, settingDisplayText) = CreateSettingRow(
                 settingsPanel.transform, "Display Mode (16:9)", "BtnSettingDisplay", $"Fullscreen ({fullScreenTargetWidth}x{fullScreenTargetHeight})", ToggleDisplayMode);
 
-            AddSpacer(settingsPanel.transform, 10f);
+            (settingFrameRateBg, settingFrameRateText) = CreateSettingRow(
+                settingsPanel.transform, "Frame Rate Limit", "BtnSettingFrameRate", "VSync (Cool)", CycleFrameRateMode);
+
+            AddSpacer(settingsPanel.transform, 8f);
             CreateMenuButton("BtnBackFromSettings", settingsPanel.transform, "Back to Main Menu", Hex(0x37, 0xB9, 0x82), 52f, 18, ShowTitlePanel);
             settingsPanel.SetActive(false);
         }

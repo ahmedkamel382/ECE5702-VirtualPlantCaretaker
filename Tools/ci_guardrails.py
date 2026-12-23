@@ -215,6 +215,8 @@ def check_c_unity_version_forward_plus_and_fullhd(errors: list[str]) -> None:
             errors.append("[C-FullHDLock] PC_RPAsset.asset must keep m_RenderScale: 1.")
         if not re.search(r"m_MSAA:\s*4\b", rp_txt):
             errors.append("[C-FullHDLock] PC_RPAsset.asset must keep m_MSAA: 4.")
+        if not re.search(r"m_RequireOpaqueTexture:\s*0\b", rp_txt):
+            errors.append("[C-FullHDLock] PC_RPAsset.asset must keep m_RequireOpaqueTexture: 0 (unused full-screen copy pass disabled).")
     else:
         errors.append("[C-FullHDLock] Missing Unity_Project/Assets/Settings/PC_RPAsset.asset")
 

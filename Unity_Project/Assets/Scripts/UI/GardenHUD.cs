@@ -773,6 +773,8 @@ namespace VirtualPlantCaretaker.UI
                 ApplyResponsiveLayout(force: true);
             }
 
+            if (!hudCanvas.enabled) return;
+
             float now = Time.unscaledTime;
             if (now - lastGraphSampleTime >= GraphSampleIntervalSeconds)
             {

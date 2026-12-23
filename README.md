@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🌱 Virtual Plant Caretaker (`v1.0.2`)
+# 🌱 Virtual Plant Caretaker (`v1.0.3`)
 
 **An interactive 3D Functional–Structural Plant Model (FSPM) & procedural botanical simulation game built in Unity 6.7 LTS (`6000.7.0f1`), URP `17.7.0` Forward+, and C# — Department of Computer Engineering, AASTMT (ECE5702).**
 
@@ -27,16 +27,16 @@ Nurture three 100% procedurally synthesized botanical species from Seedling to f
 
 ---
 
-## 🎮 Download & Play (`v1.0.2` — Windows x64, Full HD `1920×1080`)
+## 🎮 Download & Play (`v1.0.3` — Windows x64, Full HD `1920×1080`)
 
 No Unity Editor installation required to play!
 
-1. Open **[GitHub Releases → Latest (`v1.0.2`)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/releases/latest)** and download **`VirtualPlantCaretaker_v1.0.2_Win64.zip`**.
+1. Open **[GitHub Releases → Latest (`v1.0.3`)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/releases/latest)** and download **`VirtualPlantCaretaker_v1.0.3_Win64.zip`**.
 2. Extract the `.zip` archive to any local folder (optional: verify integrity with `SHA256SUMS.txt`).
-3. Double-click **`VirtualPlantCaretaker.exe`** to launch directly into the crisp native `1920×1080` (`4× MSAA`) Main Menu, review **How to Play**, and click **Start New Garden**.
-4. The GitHub Release also includes the **4-page IEEE Paper (`Paper.pdf`)**, **12 Reproducible IEEE Figures (`VirtualPlantCaretaker_v1.0.2_FiguresAndResults.zip`)**, and **2:40 Full HD Gameplay Video (`Demo.mp4`)** with authentic spatial sound effects and subtitles.
+3. Double-click **`VirtualPlantCaretaker.exe`** to launch directly into the crisp native `1920×1080` (`4× MSAA`) Main Menu with cool **VSync** default frame pacing (switchable in **Settings** between `VSync (Cool)`, `60 FPS`, and `Uncapped`; benchmarks automatically run uncapped).
+4. The GitHub Release also includes the **4-page IEEE Paper (`Paper.pdf`)**, **12 Reproducible IEEE Figures (`VirtualPlantCaretaker_v1.0.3_FiguresAndResults.zip`)**, and **2:40 Full HD Gameplay Video (`Demo.mp4`)** with authentic spatial sound effects and subtitles.
 
-> **Minimum Specs:** Windows 10/11 (64-bit), DirectX 11 compatible GPU (tested at `>246 FPS` across 9 active procedural plants on integrated Intel Iris Xe Graphics), `1280×720` display or higher, audio output recommended for 3D spatial sound.
+> **Minimum Specs & Laptop Efficiency:** Windows 10/11 (64-bit), DirectX 11 compatible GPU (tested at `>246 FPS` uncapped across 9 active procedural plants on integrated Intel Iris Xe Graphics; default VSync pacing + disabled unused URP opaque copy pass cut steady-state dedicated VRAM by `-59.5%`, private RAM by `-21.4%`, CPU usage by `-42.6%`, and GPU 3D load by `-36 pp` with zero visual loss), `1280×720` display or higher, audio output recommended for 3D spatial sound.
 
 ---
 
@@ -64,7 +64,7 @@ No Unity Editor installation required to play!
 | **`Space`** | Apply active care tool to the currently selected plant |
 | **Right-Drag** or **`Q` / `E`** | Smoothly orbit camera yaw & pitch around the greenhouse |
 | **Mouse Scroll** | Smooth zoom in Overview & Close-Up modes |
-| **`Esc`** or HUD **`Menu`** | Open / close Main Menu (pauses all 3 plants cleanly; access Resume, New Garden, Load, How to Play, Settings, Credits) |
+| **`Esc`** or HUD **`Menu`** | Open / close Main Menu (pauses all 3 plants cleanly; access Resume, New Garden, Load, How to Play, Settings incl. **Frame Rate Limit** `VSync (Cool) / 60 FPS / Uncapped`, Credits) |
 | **HUD Controls** | Whole-greenhouse `1x / 10x / 60x` & `Pause`, `Weather`, `Solver (RK4/Euler)`, `Cam (Overview/CloseUp)`, `Save / Load`, `Proposed / Baseline / Split View`, `Telemetry [-]/Controls [-]`, `Run Scientific 10`, `FPS Scaling` |
 
 ---
@@ -108,7 +108,7 @@ python Tools/ci_guardrails.py
 powershell -ExecutionPolicy Bypass -File Tools\run_unity_ci.ps1
 
 # Local Release CD (Build Windows x64 .exe, run -m5AutoVerify & Full HD startup checks, strip backup folder, zip + SHA256SUMS.txt)
-powershell -ExecutionPolicy Bypass -File Tools\build_release.ps1 -Version "v1.0.2"
+powershell -ExecutionPolicy Bypass -File Tools\build_release.ps1 -Version "v1.0.3"
 ```
 
 ### Repository Tree
@@ -170,7 +170,7 @@ VirtualPlantCaretaker/
 | **Hazem Taha** | [`@hazemt05`](https://github.com/hazemt05) | **Dynamic Environment & Spatial Audio** — 24h solar/lunar URP lighting, weather attenuation, Forward+ Grow Lamp, MPB-safe PBR `SoilWetnessController`, soft bokeh dust motes, 44.1 kHz spatial PCM audio (`4/4` prefabs) |
 | **Bassel Adel** | [`@Basselad`](https://github.com/Basselad) | **Evaluation, Split-View & UI** — Controlled `BaselinePlantModel`, synchronized Split-Viewport controller, responsive Full HD HUD & Main Menu, 30-scenario benchmark, DX11 scaling profiler & 12 reproducible IEEE plots |
 
-- **Deliverables:** [IEEE Paper (`Paper/Paper.pdf`)](Paper/Paper.pdf) · [Latest Release & Gameplay Video (`v1.0.2`)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/releases/latest)
+- **Deliverables:** [IEEE Paper (`Paper/Paper.pdf`)](Paper/Paper.pdf) · [Latest Release & Gameplay Video (`v1.0.3`)](https://github.com/ahmedkamel382/ECE5702-VirtualPlantCaretaker/releases/latest)
 - **Asset Provenance & Credits:** See [Assets/CREDITS.md](Assets/CREDITS.md) (100% procedural botanical geometry, shaders, VFX, PBR textures, and synthesized audio).
 - **Demo Script & External `.srt` Subtitles:** See [docs/Demo_Video_Script_And_Captions.md](docs/Demo_Video_Script_And_Captions.md) and [docs/Demo_Video_Captions.srt](docs/Demo_Video_Captions.srt).
 - **Academic Scope Disclaimer:** *Virtual Plant Caretaker* is developed strictly as an interactive multimedia graphics, virtual reality, and simulation engineering project for the Department of Computer Engineering at AASTMT (ECE5702). Zero clinical, medical, or therapeutic stress-reduction claims are made.

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag name (e.g. v1.0.2)"
+        description: "Release tag name (e.g. v1.0.3)"
         required: true
-        default: "v1.0.2"
+        default: "v1.0.3"
 
 permissions:
   contents: write
@@ -83,7 +83,7 @@ jobs:
           - **\`SHA256SUMS.txt\` / \`SHA256SUMS_Figures.txt\`** — SHA-256 integrity checksums.
 
           ### Verified Subsystem Highlights
-          - **Full HD Main Menu, How to Play, Settings & Credits** over live orbiting 3D greenhouse (\`1920×1080\`, \`PC_RPAsset\`, \`4× MSAA\`, crisp typography).
+          - **Full HD Main Menu, How to Play, Settings & Credits** over live orbiting 3D greenhouse (\`1920×1080\`, \`PC_RPAsset\`, \`4× MSAA\`, crisp typography) with cool **VSync** default frame pacing (\`VSync (Cool) / 60 FPS / Uncapped\` Settings toggle, auto-bypassed during benchmarks) and unused URP opaque texture disabled (\`-59.5%\` dedicated VRAM, \`-21.4%\` private RAM, \`-42.6%\` CPU, \`-36 pp\` GPU load with zero visual loss).
           - **Physiology & ODE Engine:** \`8/8 PASS\` (\`PlantSimulationSelfTest.RunBatch\`), coupled RK4 & Euler solvers, 3 species profiles, 6-state hysteresis FSM, atomic JSON Save/Load.
           - **Procedural FSPM Geometry & URP Shader:** \`54/54\` geometry matrix PASS, 3 distinct botanical silhouettes, LOD0–LOD2, 4-pass URP Forward+ \`FoliageWindURP.shader\`.
           - **Interactive Care Mechanics & Camera:** \`6/6\` prefabs PASS, \`14/14\` (\`100%\`) raycast accuracy at \`0.081 ms\` mean latency, damped orbit/focus camera, procedural burst VFX & diegetic rings.

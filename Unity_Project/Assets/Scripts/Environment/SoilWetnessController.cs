@@ -33,6 +33,7 @@ namespace VirtualPlantCaretaker.Environment
 
         private MaterialPropertyBlock soilMpb;
         private float smoothedMoisture = 0.55f;
+        private float lastAppliedMoisture = -1f;
         private float currentSmoothness = 0.25f;
         private Color currentSoilColor = new Color(0.28f, 0.19f, 0.12f, 1f);
         private bool initialized;
@@ -77,7 +78,10 @@ namespace VirtualPlantCaretaker.Environment
                 smoothedMoisture = Mathf.Lerp(smoothedMoisture, targetMoisture, blend);
             }
 
-            ApplySoilMaterialProperties(smoothedMoisture);
+            if (Mathf.Abs(smoothedMoisture - lastAppliedMoisture) >= 0.0005f)
+            {
+                ApplySoilMaterialProperties(smoothedMoisture);
+            }
         }
 
         public void ConfigureLinks(PlantSimulation targetSimulation, Renderer targetSoilRenderer)
@@ -90,6 +94,7 @@ namespace VirtualPlantCaretaker.Environment
         public void ForceRefresh()
         {
             ResolveReferences();
+            lastAppliedMoisture = -1f;
             if (simulation != null)
             {
                 smoothedMoisture = Mathf.Clamp01(simulation.Moisture);
@@ -105,6 +110,7 @@ namespace VirtualPlantCaretaker.Environment
         private void ApplySoilMaterialProperties(float moisture)
         {
             float m = Mathf.Clamp01(moisture);
+            lastAppliedMoisture = m;
             float mid = Mathf.Clamp(moistMidpoint, 0.2f, 0.85f);
 
             if (m <= mid)

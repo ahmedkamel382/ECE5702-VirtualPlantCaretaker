@@ -483,7 +483,12 @@ namespace VirtualPlantCaretaker.Evaluation
         {
             ResolveReferences();
             bool prevRunInBg = Application.runInBackground;
+            int prevVSyncCount = QualitySettings.vSyncCount;
+            int prevTargetFrameRate = Application.targetFrameRate;
             if (forceRunInBackground) Application.runInBackground = true;
+            // Always run scaling throughput benchmarks uncapped regardless of user VSync/60 FPS preference
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
 
             // Preserve ALL live scene plants (1-plant legacy OR 3-plant integrated greenhouse)
             // plus greenhouse rig and legacy single-plant props without mutating or double-counting them
@@ -809,6 +814,8 @@ namespace VirtualPlantCaretaker.Evaluation
                     if (pausedSceneSims[i].sim != null) pausedSceneSims[i].sim.SetPaused(pausedSceneSims[i].wasPaused);
                 }
                 Application.runInBackground = prevRunInBg;
+                QualitySettings.vSyncCount = prevVSyncCount;
+                Application.targetFrameRate = prevTargetFrameRate;
 
                 benchmarkInProgress = false;
                 activeCoroutine = null;
@@ -827,7 +834,12 @@ namespace VirtualPlantCaretaker.Evaluation
         {
             ResolveReferences();
             bool prevRunInBg = Application.runInBackground;
+            int prevVSyncCount = QualitySettings.vSyncCount;
+            int prevTargetFrameRate = Application.targetFrameRate;
             if (forceRunInBackground) Application.runInBackground = true;
+            // Always run scaling throughput benchmarks uncapped regardless of user VSync/60 FPS preference
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
 
             PlantConfig sourceCfg = configOverride != null
                 ? configOverride

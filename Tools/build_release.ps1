@@ -14,11 +14,11 @@
        and writes Builds/SHA256SUMS.txt.
     5. Optionally uploads the release zip and SHA256SUMS.txt to GitHub Release <Version> via gh CLI.
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File Tools\build_release.ps1 -Version "v1.0.2"
+    powershell -ExecutionPolicy Bypass -File Tools\build_release.ps1 -Version "v1.0.3"
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "v1.0.2",
+    [string]$Version = "v1.0.3",
     [string]$UnityPath = "",
     [switch]$SkipTests,
     [switch]$PublishGitHubRelease

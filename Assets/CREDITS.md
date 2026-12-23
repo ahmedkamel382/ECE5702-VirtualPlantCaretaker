@@ -2,11 +2,11 @@
 
 > **Folder Scope Note:** `VirtualPlantCaretaker/Assets/` is strictly reserved for external-asset credits, licenses, and provenance documentation. All Unity runtime assets (scripts, scenes, shaders, materials, prefabs, configs, and audio clips) live exclusively inside `VirtualPlantCaretaker/Unity_Project/Assets/`.
 
-All core 3D plant geometry, procedural materials, synthesized audio cues, runtime UI overlays, and evaluation visuals in **Virtual Plant Caretaker `v1.0.2`** are **100% procedurally generated in C# and HLSL** within **Unity 6.7 LTS (`6000.7.0f1`)** using the Universal Render Pipeline (URP `17.7.0` Forward+), with **zero downloaded or third-party 3D plant models, textures, or audio assets**.
+All core 3D plant geometry, procedural materials, synthesized audio cues, runtime UI overlays, and evaluation visuals in **Virtual Plant Caretaker `v1.0.3`** are **100% procedurally generated in C# and HLSL** within **Unity 6.7 LTS (`6000.7.0f1`)** using the Universal Render Pipeline (URP `17.7.0` Forward+), with **zero downloaded or third-party 3D plant models, textures, or audio assets**.
 
 ---
 
-## Original Procedural Assets (Team Implementation — `v1.0.2`)
+## Original Procedural Assets (Team Implementation — `v1.0.3`)
 
 | Asset | Subsystem & Author | Description | License |
 | :--- | :--- | :--- | :--- |
@@ -20,7 +20,7 @@ All core 3D plant geometry, procedural materials, synthesized audio cues, runtim
 
 ## Third-Party CC0 Assets
 
-No third-party 3D models, textures, or audio files were imported into the `v1.0.2` release:
+No third-party 3D models, textures, or audio files were imported into the `v1.0.3` release:
 
 | Asset Name | Author / Source | Direct URL | License | Usage in Project |
 | :--- | :--- | :--- | :--- | :--- |
